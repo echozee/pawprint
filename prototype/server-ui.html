@@ -1,0 +1,1964 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Pawprint EDR Console</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Chakra+Petch:wght@600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* ──────────────────────────────────────────────────────────────
+   레이아웃: 좌측 고정 내비 레일 + 상단 바 + 카드 그리드 콘텐츠.
+   다크 퍼스트 SOC 콘솔. 심각도 색은 상태색이며 액센트(틸)와 분리.
+   ────────────────────────────────────────────────────────────── */
+:root{
+  color-scheme:dark;
+  --bg:#0a0e14; --bg-2:#0f141c;
+  --surface:#131a24; --surface-2:#1a2230; --surface-3:#212b3a;
+  --line:rgba(154,178,210,.12); --line-strong:rgba(154,178,210,.26);
+  --fg:#e8edf4; --fg-2:#b2bccb; --muted:#7a879a;
+  --accent:#3ad6c6; --accent-ink:#06211f; --accent-soft:rgba(58,214,198,.14);
+  --crit:#e34b4b; --high:#ef8a5e; --med:#f2b324; --low:#4a93ea; --good:#2fb757; --info:#8a93f0;
+  --crit-soft:rgba(227,75,75,.16); --high-soft:rgba(239,138,94,.16); --med-soft:rgba(242,179,36,.16); --low-soft:rgba(74,147,234,.16); --good-soft:rgba(47,183,87,.16);
+  --series-1:#3987e5; --series-2:#d95926; --series-3:#199e70; --series-4:#c98500;
+  --grid:#222b37; --shadow:0 12px 32px rgba(0,0,0,.4);
+  --font-ui:"IBM Plex Sans KR",system-ui,-apple-system,"Segoe UI","Malgun Gothic",sans-serif;
+  --font-num:"Chakra Petch","IBM Plex Sans KR",system-ui,sans-serif;
+  --font-mono:"JetBrains Mono",Consolas,"Courier New",monospace;
+  --r:12px; --r-sm:8px;
+}
+@media (prefers-color-scheme: light){
+  :root:not([data-theme="dark"]){
+    color-scheme:light;
+    --bg:#eef1f6; --bg-2:#f5f7fa;
+    --surface:#ffffff; --surface-2:#f3f5f9; --surface-3:#e8ecf3;
+    --line:rgba(20,34,56,.1); --line-strong:rgba(20,34,56,.22);
+    --fg:#131a26; --fg-2:#3f4c5e; --muted:#6a7789;
+    --accent:#0d8f84; --accent-ink:#ffffff; --accent-soft:rgba(13,143,132,.12);
+    --crit:#c92f31; --high:#d7612f; --med:#b8830a; --low:#2a78d6; --good:#13873a; --info:#5a63d6;
+    --crit-soft:rgba(201,47,49,.12); --high-soft:rgba(215,97,47,.12); --med-soft:rgba(184,131,10,.14); --low-soft:rgba(42,120,214,.12); --good-soft:rgba(19,135,58,.12);
+    --series-1:#2a78d6; --series-2:#eb6834; --series-3:#1baf7a; --series-4:#eda100;
+    --grid:#e3e7ee; --shadow:0 8px 24px rgba(20,34,56,.08);
+  }
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg:#eef1f6; --bg-2:#f5f7fa;
+  --surface:#ffffff; --surface-2:#f3f5f9; --surface-3:#e8ecf3;
+  --line:rgba(20,34,56,.1); --line-strong:rgba(20,34,56,.22);
+  --fg:#131a26; --fg-2:#3f4c5e; --muted:#6a7789;
+  --accent:#0d8f84; --accent-ink:#ffffff; --accent-soft:rgba(13,143,132,.12);
+  --crit:#c92f31; --high:#d7612f; --med:#b8830a; --low:#2a78d6; --good:#13873a; --info:#5a63d6;
+  --crit-soft:rgba(201,47,49,.12); --high-soft:rgba(215,97,47,.12); --med-soft:rgba(184,131,10,.14); --low-soft:rgba(42,120,214,.12); --good-soft:rgba(19,135,58,.12);
+  --series-1:#2a78d6; --series-2:#eb6834; --series-3:#1baf7a; --series-4:#eda100;
+  --grid:#e3e7ee; --shadow:0 8px 24px rgba(20,34,56,.08);
+}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+img{max-width:100%}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 var(--font-ui);-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-family:var(--font-num);font-weight:700;letter-spacing:.01em}
+.mono{font-family:var(--font-mono);font-size:12.5px}
+.tnum{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.fg2{color:var(--fg-2)}
+.small{font-size:12px}
+
+/* ── 앱 셸 ── */
+.app{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100%}
+.rail{position:sticky;top:0;height:100vh;background:var(--bg-2);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 12px;padding-left:max(12px,env(safe-area-inset-left,0px));gap:6px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 8px 18px}
+.brand .mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--accent),#2b6fe0);display:grid;place-items:center;color:#06211f;font:700 14px var(--font-num)}
+.brand .name{font:700 17px var(--font-num);letter-spacing:.06em}
+.brand .sub{display:block;font-size:11px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.nav-btn{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:0;background:transparent;border-radius:var(--r-sm);color:var(--fg-2);text-align:left;font-weight:500}
+.nav-btn svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav-btn:hover{background:var(--surface-2);color:var(--fg)}
+.nav-btn.on{background:var(--accent-soft);color:var(--accent)}
+.nav-btn .cnt{margin-left:auto;font:600 11px var(--font-mono);background:var(--crit);color:#fff;border-radius:10px;padding:1px 7px}
+.rail-foot{margin-top:auto;padding:12px 10px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.rail-foot .ok{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--good);margin-right:6px}
+
+main{min-width:0;display:flex;flex-direction:column}
+.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;display:flex;align-items:center;gap:14px;padding:12px 24px;padding-right:max(24px,env(safe-area-inset-right,0px));background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.topbar h1{margin:0;font:600 17px var(--font-ui)}
+.topbar .crumb{color:var(--muted);font-size:12px}
+.search{margin-left:auto;display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 10px;min-width:0;width:300px;max-width:40vw}
+.search input{border:0;background:transparent;outline:0;flex:1;min-width:0}
+.search svg{width:16px;height:16px;stroke:var(--muted);fill:none;stroke-width:2}
+.select{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 10px}
+.icon-btn{width:34px;height:34px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface);display:grid;place-items:center}
+.icon-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#5a63d6,#3ad6c6);display:grid;place-items:center;font:700 12px var(--font-num);color:#fff}
+
+.content{padding:22px 24px 40px;padding-right:max(24px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:18px}
+.view[hidden]{display:none}
+
+/* ── 카드 ── */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);min-width:0;display:flex;flex-direction:column}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px 0}
+.card-h h3{margin:0;font-size:13.5px;font-weight:600;letter-spacing:.01em}
+.card-h .hint{font-size:12px;color:var(--muted)}
+.card-b{padding:12px 16px 16px;min-width:0}
+.card-b.tight{padding-top:6px}
+.link-btn{border:0;background:none;color:var(--accent);font-size:12px;padding:0;font-weight:500}
+
+/* ── KPI 타일 ── */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.kpi{padding:16px 18px;position:relative;overflow:hidden}
+.kpi .lbl{font-size:12px;color:var(--muted);letter-spacing:.04em;font-weight:500}
+.kpi .val{font-family:var(--font-num);font-weight:700;font-size:40px;line-height:1.05;margin-top:6px;display:flex;align-items:baseline;gap:8px}
+.kpi .val .of{font-size:16px;color:var(--muted);font-weight:600}
+.kpi .sub{margin-top:8px;font-size:12px;color:var(--fg-2);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.kpi .spark{position:absolute;right:14px;bottom:12px;width:110px;height:38px}
+.kpi.crit-edge{border-color:color-mix(in srgb,var(--crit) 45%,var(--line))}
+.kpi.crit-edge .val{color:var(--crit)}
+.delta{font-family:var(--font-mono);font-size:11.5px;padding:1px 6px;border-radius:6px}
+.delta.up{background:var(--crit-soft);color:var(--crit)}
+.delta.down{background:var(--good-soft);color:var(--good)}
+.delta.flat{background:var(--surface-3);color:var(--muted)}
+
+/* ── 대시보드 그리드 ── */
+.grid-main{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px}
+.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+
+/* ── 심각도 / 상태 ── */
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;line-height:1.5;white-space:nowrap}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.pill.crit{background:var(--crit-soft);color:var(--crit)}
+.pill.high{background:var(--high-soft);color:var(--high)}
+.pill.med{background:var(--med-soft);color:var(--med)}
+.pill.low{background:var(--low-soft);color:var(--low)}
+.pill.good{background:var(--good-soft);color:var(--good)}
+.pill.neutral{background:var(--surface-3);color:var(--fg-2)}
+.pill.accent{background:var(--accent-soft);color:var(--accent)}
+.sevbar{width:3px;border-radius:2px;align-self:stretch;flex:none}
+.sevbar.crit{background:var(--crit)}.sevbar.high{background:var(--high)}.sevbar.med{background:var(--med)}.sevbar.low{background:var(--low)}
+.c-crit{color:var(--crit)}.c-high{color:var(--high)}.c-med{color:var(--med)}.c-low{color:var(--low)}.c-good{color:var(--good)}.c-accent{color:var(--accent)}
+
+/* ── 리스트 ── */
+.feed{display:flex;flex-direction:column;gap:2px}
+.feed-row{display:flex;gap:12px;align-items:stretch;padding:9px 8px;border-radius:var(--r-sm);cursor:pointer;border:0;background:transparent;text-align:left;width:100%;color:inherit}
+.feed-row:hover{background:var(--surface-2)}
+.feed-row .t{font-family:var(--font-mono);font-size:11.5px;color:var(--muted);min-width:56px;padding-top:2px}
+.feed-row .body{min-width:0;flex:1}
+.feed-row .ttl{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feed-row .meta{font-size:12px;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap}
+.rank{display:flex;flex-direction:column;gap:10px}
+.rank-row{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;border:0;background:transparent;color:inherit;text-align:left;padding:4px 6px;border-radius:var(--r-sm);cursor:pointer}
+.rank-row:hover{background:var(--surface-2)}
+.rank-row .score{font-family:var(--font-num);font-weight:700;font-size:20px;line-height:1}
+.rank-row .bar{height:5px;border-radius:3px;background:var(--surface-3);overflow:hidden;margin-top:5px}
+.rank-row .bar i{display:block;height:100%;border-radius:3px}
+
+/* ── 가로 막대 ── */
+.hbars{display:flex;flex-direction:column;gap:9px}
+.hbar{display:grid;grid-template-columns:96px 1fr 34px;gap:10px;align-items:center;font-size:12.5px}
+.hbar .trk{height:9px;border-radius:5px;background:var(--surface-3);overflow:hidden}
+.hbar .trk i{display:block;height:100%;border-radius:5px}
+.hbar .v{text-align:right;font-family:var(--font-mono);font-size:12px;color:var(--fg-2)}
+
+/* ── 차트 공통 ── */
+.chart{width:100%;height:auto;display:block;overflow:visible}
+.chart text{font-family:var(--font-ui);font-size:11px;fill:var(--muted)}
+.chart .grid line{stroke:var(--grid);stroke-width:1}
+.chart .axis{stroke:var(--line-strong)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--fg-2)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.tip{position:absolute;pointer-events:none;background:var(--surface-3);border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:8px 10px;font-size:12px;box-shadow:var(--shadow);z-index:4;min-width:140px;transform:translate(-50%,calc(-100% - 12px));white-space:nowrap}
+.tip b{font-family:var(--font-mono);font-weight:500}
+.tip .row{display:flex;justify-content:space-between;gap:14px}
+.rel{position:relative}
+
+/* ── 테이블 ── */
+.tbl-wrap{overflow-x:auto}
+table.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+.tbl td.wrap{white-space:normal;min-width:260px}
+.tbl tr.row{cursor:pointer}
+.tbl tr.row:hover td{background:var(--surface-2)}
+.tbl tr.sel td{background:var(--accent-soft)}
+.tbl .mono{font-size:12px}
+
+/* ── 버튼 / 칩 ── */
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--fg);padding:7px 12px;border-radius:var(--r-sm);font-weight:500;font-size:13px;line-height:1.3;white-space:nowrap}
+.btn:hover{background:var(--surface-3)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{background:var(--crit);border-color:var(--crit);color:#fff}
+.btn.ghost{background:transparent}
+.btn.sm{padding:4px 9px;font-size:12px}
+.btn:disabled{opacity:.5;cursor:default}
+.btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line-strong);background:transparent;color:var(--fg-2);border-radius:999px;padding:3px 11px;font-size:12px;font-weight:500}
+.chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.chip.on.crit{background:var(--crit-soft);border-color:var(--crit);color:var(--crit)}
+.chip.on.high{background:var(--high-soft);border-color:var(--high);color:var(--high)}
+.chip.on.med{background:var(--med-soft);border-color:var(--med);color:var(--med)}
+.chip.on.low{background:var(--low-soft);border-color:var(--low);color:var(--low)}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+
+/* ── 위협 상세 ── */
+.threat-head{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.threat-head h2{margin:4px 0 6px;font-size:20px;font-weight:600;text-wrap:balance}
+.threat-head .tags{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.threat-head .actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:12.5px}
+.kv dt{color:var(--muted);white-space:nowrap}
+.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.conf{height:6px;border-radius:3px;background:var(--surface-3);overflow:hidden}
+.conf i{display:block;height:100%;background:var(--accent)}
+.detail-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:14px;align-items:start}
+.stack{display:flex;flex-direction:column;gap:14px;min-width:0}
+
+/* 프로세스 트리 */
+.tree-wrap{overflow:auto;border-radius:var(--r-sm);background:var(--bg-2);border:1px solid var(--line)}
+.tree{display:block;font-family:var(--font-ui)}
+.tree .te{fill:none;stroke:var(--line-strong);stroke-width:1.5}
+.tree .te.flag{stroke:var(--crit);stroke-opacity:.7}
+.tree .tn{cursor:pointer}
+.tree .tn rect.box{fill:var(--surface);stroke:var(--line-strong);stroke-width:1.2;rx:9}
+.tree .tn.warn rect.box{stroke:var(--med)}
+.tree .tn.flag rect.box{stroke:var(--crit);stroke-width:1.6}
+.tree .tn.sel rect.box{stroke:var(--accent);stroke-width:2}
+.tree .tn:hover rect.box{fill:var(--surface-2)}
+.tree .tn .ic{font:700 10px var(--font-mono);fill:#fff}
+.tree .tn .lb{font-size:12.5px;font-weight:600;fill:var(--fg)}
+.tree .tn .sb{font-size:10.5px;fill:var(--muted);font-family:var(--font-mono)}
+.tree .tn.flag .lb{fill:var(--crit)}
+.tree .badge{font:600 9px var(--font-mono);fill:var(--crit)}
+.tree-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--fg-2);margin-top:8px}
+.tree-legend i{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;font:700 9px var(--font-mono);color:#fff;margin-right:5px;vertical-align:-3px}
+/* 라이브 프로세스 다이어그램: 시간축·애니메이션·3D(아이소메트릭) */
+@keyframes tn-in{from{opacity:0;transform:translateY(16px) scale(.9)}to{opacity:1;transform:none}}
+@keyframes te-draw{to{stroke-dashoffset:0}}
+@keyframes flag-pulse{0%,100%{stroke-opacity:1;stroke-width:1.6}50%{stroke-opacity:.35;stroke-width:3.2}}
+@keyframes halo-s{0%,100%{transform:scale(1);opacity:.32}50%{transform:scale(1.9);opacity:.04}}
+.tree .tn{transform-box:fill-box;transform-origin:center}
+.tree.anim .tn{animation:tn-in .55s cubic-bezier(.18,.9,.26,1.18) both}
+.tree.anim .te{stroke-dasharray:900;stroke-dashoffset:900;animation:te-draw .7s ease-out both}
+.tree .tn.flag rect.box{animation:flag-pulse 1.7s ease-in-out infinite}
+.tree .halo{fill:var(--crit);opacity:.32;transform-box:fill-box;transform-origin:center;animation:halo-s 1.7s ease-in-out infinite;pointer-events:none}
+.tree .taxis text{font:10px var(--font-mono);fill:var(--muted)}
+.tree .taxis line{stroke:var(--line-strong);stroke-dasharray:2 4}
+.tree .iso-floor{fill:none;stroke:var(--line-strong);stroke-opacity:.55}
+.tree .iso-shadow{fill:#000;opacity:.18}
+.tree .iso-time{font:10px var(--font-mono);fill:var(--muted)}
+.tree-toolbar{display:flex;gap:8px;align-items:center}
+.tn-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.node-detail{background:var(--surface-2);border-radius:var(--r-sm);padding:12px 14px;margin-top:10px;font-size:12.5px}
+.node-detail .mono{word-break:break-all;white-space:pre-wrap}
+
+/* 타임라인 */
+.tl{display:flex;flex-direction:column;position:relative;padding-left:14px}
+.tl::before{content:"";position:absolute;left:4px;top:8px;bottom:8px;width:2px;background:var(--line)}
+.tl-row{display:grid;grid-template-columns:62px 1fr;gap:12px;padding:7px 0;position:relative;font-size:12.5px}
+.tl-row::before{content:"";position:absolute;left:-14px;top:13px;width:10px;height:10px;border-radius:50%;background:var(--surface);border:2px solid var(--muted)}
+.tl-row.crit::before{border-color:var(--crit);background:var(--crit)}
+.tl-row.high::before{border-color:var(--high)}
+.tl-row.med::before{border-color:var(--med)}
+.tl-row.low::before{border-color:var(--low)}
+.tl-row .t{font-family:var(--font-mono);font-size:11.5px;color:var(--muted);padding-top:1px}
+.tl-row .x{min-width:0}
+.tl-row .x code{font-family:var(--font-mono);font-size:11.5px;color:var(--fg-2);background:var(--surface-2);padding:1px 5px;border-radius:4px;word-break:break-all}
+
+/* IOC */
+.ioc{display:flex;flex-direction:column;gap:6px}
+.ioc-row{display:grid;grid-template-columns:70px 1fr auto;gap:8px;align-items:center;font-size:12.5px;padding:6px 8px;border-radius:var(--r-sm);background:var(--surface-2)}
+.ioc-row .k{color:var(--muted);font-size:11.5px}
+.ioc-row .v{font-family:var(--font-mono);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 권고 대응 */
+.acts{display:flex;flex-direction:column;gap:8px}
+.act{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2)}
+.act .ico{width:34px;height:34px;border-radius:9px;display:grid;place-items:center}
+.act .ico svg{width:17px;height:17px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.act .ico.kill{background:var(--crit)}.act .ico.collect{background:var(--low)}.act .ico.delete{background:var(--high)}.act .ico.block{background:#7a5af5}.act .ico.isolate{background:#7a5af5}
+.act .ttl{font-weight:600;font-size:13px}
+.act .tgt{font-family:var(--font-mono);font-size:11.5px;color:var(--fg-2);word-break:break-all;white-space:normal}
+.act .why{font-size:12px;color:var(--muted);margin-top:2px}
+.act .st{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:112px}
+.state{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px}
+.state.queued{background:var(--surface-3);color:var(--fg-2)}
+.state.sent{background:var(--low-soft);color:var(--low)}
+.state.acked{background:var(--med-soft);color:var(--med)}
+.state.done{background:var(--good-soft);color:var(--good)}
+.state.failed{background:var(--crit-soft);color:var(--crit)}
+.state .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.state.sent .dot,.state.acked .dot{animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+.act.done{border-color:color-mix(in srgb,var(--good) 40%,var(--line))}
+
+/* ── 헌팅 ── */
+.query{width:100%;min-height:96px;resize:vertical;background:var(--bg-2);border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:12px 14px;font-family:var(--font-mono);font-size:13px;line-height:1.6;color:var(--fg)}
+.query:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+.presets{display:flex;gap:8px;flex-wrap:wrap}
+.preset{border:1px solid var(--line);background:var(--surface-2);border-radius:var(--r-sm);padding:8px 12px;text-align:left;color:inherit;min-width:0}
+.preset:hover{border-color:var(--accent)}
+.preset b{display:block;font-size:12.5px;font-weight:600}
+.preset span{display:block;font-family:var(--font-mono);font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:280px}
+.result-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+.result-head .n{font-family:var(--font-num);font-size:22px;font-weight:700;color:var(--accent)}
+
+/* ── 지형도 ── */
+.map-wrap{position:relative;overflow:auto;border-radius:var(--r-sm);background:var(--bg-2);border:1px solid var(--line)}
+.map{display:block;width:100%;height:auto;min-width:720px}
+.map .subnet{fill:var(--surface);stroke:var(--line-strong);stroke-dasharray:4 4;rx:14}
+.map .subnet-lb{font:600 11.5px var(--font-ui);fill:var(--muted);letter-spacing:.06em}
+.map .subnet-ip{font:11px var(--font-mono);fill:var(--muted)}
+.map .host{cursor:pointer}
+.map .host circle.c{fill:var(--surface-3);stroke:var(--line-strong);stroke-width:2}
+.map .host.r-crit circle.c{stroke:var(--crit);stroke-width:3;fill:color-mix(in srgb,var(--crit) 22%,var(--surface-3))}
+.map .host.r-high circle.c{stroke:var(--high);stroke-width:3;fill:color-mix(in srgb,var(--high) 18%,var(--surface-3))}
+.map .host.r-med circle.c{stroke:var(--med);stroke-width:2.5}
+.map .host.r-low circle.c{stroke:var(--good)}
+.map .host.off circle.c{stroke-dasharray:3 3;opacity:.6}
+.map .host.iso circle.ring{fill:none;stroke:#7a5af5;stroke-width:2;stroke-dasharray:5 4}
+.map .host:hover circle.c{filter:brightness(1.15)}
+.map .host .g{font:600 11px var(--font-mono);fill:var(--fg)}
+.map .host .lb{font:600 11.5px var(--font-ui);fill:var(--fg);text-anchor:middle}
+.map .host .ip{font:10px var(--font-mono);fill:var(--muted);text-anchor:middle}
+.map .host.pz circle.pz{fill:none;stroke:var(--crit);stroke-width:1.5;opacity:.7;animation:ripple 2.2s ease-out infinite}
+@keyframes ripple{0%{r:26;opacity:.8}100%{r:46;opacity:0}}
+.map .edge{fill:none;stroke:var(--crit);stroke-width:2.2;stroke-dasharray:7 6;animation:dash 1.1s linear infinite;cursor:pointer}
+.map .edge.blocked{stroke:#7a5af5}
+.map .edge.future{opacity:.12;animation:none}
+.map .edge.cur{stroke-width:3.2;filter:drop-shadow(0 0 6px var(--crit))}
+.map .edge-hit{fill:none;stroke:transparent;stroke-width:16;cursor:pointer}
+@keyframes dash{to{stroke-dashoffset:-26}}
+.map .elb rect{fill:var(--surface-3);stroke:var(--line-strong);rx:6}
+.map .elb text{font:600 10.5px var(--font-mono);fill:var(--fg);text-anchor:middle}
+.map .elb.blocked text{fill:#a08cff}
+.map .elb.future{opacity:.18}
+.map .elb .n{fill:var(--crit)}
+.map .elb .n.blocked{fill:#7a5af5}
+.map .elb .ntext{fill:#fff;font:700 10px var(--font-mono);text-anchor:middle}
+.map .cnt{font:10px var(--font-mono);fill:var(--muted)}
+.map .cnt line{stroke:var(--line);stroke-width:1}
+.map.compact{min-width:0}
+.playbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.playbar .steps{display:flex;gap:4px}
+.playbar .stp{width:26px;height:26px;border-radius:6px;border:1px solid var(--line-strong);background:transparent;font:600 11px var(--font-mono);color:var(--fg-2)}
+.playbar .stp.on{background:var(--crit);border-color:var(--crit);color:#fff}
+.playbar .stp.blocked.on{background:#7a5af5;border-color:#7a5af5}
+.hop-list{display:flex;flex-direction:column;gap:6px}
+.hop{display:grid;grid-template-columns:24px 1fr;gap:10px;padding:8px 10px;border-radius:var(--r-sm);background:var(--surface-2);font-size:12.5px;border:1px solid transparent;cursor:pointer;text-align:left;color:inherit}
+.hop.on{border-color:var(--crit)}
+.hop.blocked.on{border-color:#7a5af5}
+.hop .n{width:22px;height:22px;border-radius:6px;background:var(--crit);color:#fff;display:grid;place-items:center;font:700 11px var(--font-mono)}
+.hop.blocked .n{background:#7a5af5}
+.hop .path{font-weight:600}
+.hop .path b{font-family:var(--font-mono);font-weight:500;color:var(--fg)}
+.hop .meta{color:var(--muted);font-size:12px;display:flex;gap:10px;flex-wrap:wrap}
+
+/* ── 모달 / 토스트 ── */
+.modal-bg{position:fixed;inset:0;background:rgba(5,8,12,.6);display:grid;place-items:center;z-index:50;padding:16px}
+.modal{background:var(--surface);border:1px solid var(--line-strong);border-radius:14px;width:min(520px,100%);box-shadow:var(--shadow);padding:20px 22px}
+.modal h3{margin:0 0 6px;font-size:16px}
+.modal .desc{color:var(--fg-2);font-size:13px}
+.modal .box{background:var(--surface-2);border-radius:var(--r-sm);padding:12px 14px;margin:14px 0;font-size:12.5px}
+.modal .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.toasts{position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:max(18px,env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px;z-index:60}
+.toast{background:var(--surface-3);border:1px solid var(--line-strong);border-left:3px solid var(--accent);border-radius:var(--r-sm);padding:10px 14px;font-size:13px;box-shadow:var(--shadow);max-width:360px;animation:slidein .25s ease}
+.toast.good{border-left-color:var(--good)}.toast.crit{border-left-color:var(--crit)}
+@keyframes slidein{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+.empty{padding:30px;text-align:center;color:var(--muted);font-size:13px}
+
+/* ── 상태 점 ── */
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.dot.on{background:var(--good)}.dot.off{background:var(--muted)}.dot.deg{background:var(--med)}
+
+/* ── 반응형 ── */
+@media (max-width:1280px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:980px){
+  .grid-main,.detail-grid,.grid-2{grid-template-columns:minmax(0,1fr)}
+  .search{display:none}
+}
+@media (max-width:860px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .rail{position:sticky;top:env(safe-area-inset-top,0px);height:auto;flex-direction:row;align-items:center;overflow-x:auto;padding:8px 12px;gap:4px;border-right:0;border-bottom:1px solid var(--line);z-index:6}
+  .brand{padding:0 8px 0 0}
+  .brand .sub,.rail-foot{display:none}
+  .nav-btn{width:auto;white-space:nowrap;padding:7px 10px}
+  .topbar{top:auto;position:static;padding-left:max(16px,env(safe-area-inset-left,0px))}
+  .content{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .kpis,.grid-3{grid-template-columns:minmax(0,1fr)}
+  .kpi .spark{display:none}
+  .hbar{grid-template-columns:80px 1fr 30px}
+}
+@media (prefers-reduced-motion: reduce){
+  .map .edge,.state .dot,.map .host.pz circle.pz,.toast{animation:none}
+}
+
+/* ── 위험도 히트맵 ── */
+.hm{display:grid;grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:5px}
+.hm-cell{aspect-ratio:1;border-radius:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;border:1px solid rgba(255,255,255,.1);position:relative}
+.hm-cell b{font-family:var(--font-num);font-size:15px;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.hm-cell span{font-size:8px;opacity:.92;max-width:46px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.hm-cell.click{cursor:pointer}
+.hm-cell.click:hover{outline:2px solid #fff;outline-offset:-2px}
+.hm-legend{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:11.5px;color:var(--muted)}
+.hm-scale{height:9px;flex:1;max-width:200px;border-radius:5px;background:linear-gradient(90deg,#0ca30c,#fab219,#ec835a,#d03b3b)}
+.heat-swatch{display:inline-block;width:46px;height:9px;border-radius:5px;background:linear-gradient(90deg,#0ca30c,#fab219,#ec835a,#d03b3b);vertical-align:-1px;margin:0 4px}
+/* ── 3D 지형도 ── */
+.map-mode{display:inline-flex;border:1px solid var(--line-strong);border-radius:var(--r-sm);overflow:hidden;margin-right:6px}
+.map-mode button{border:0;background:transparent;color:var(--fg-2);padding:5px 11px;font:600 12px var(--font-num)}
+.map-mode button.on{background:var(--accent);color:var(--accent-ink)}
+.rot{accent-color:var(--accent);width:120px;vertical-align:middle;margin-right:4px}
+.map3d-floor{fill:var(--surface);stroke:var(--line-strong);stroke-width:1;opacity:.72}
+.map3d-stem{stroke-width:3;stroke-linecap:round;opacity:.45}
+
+/* ── 데모/라이브 모드 전환 (상단 바 세그먼트 컨트롤) ── */
+.title-row{display:flex;align-items:center;gap:10px;min-width:0}
+.title-row .pill{font-size:10.5px;padding:1px 8px;letter-spacing:.04em}
+.seg{display:inline-flex;align-items:center;padding:3px;gap:2px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);flex:none}
+.seg button{border:0;background:transparent;color:var(--muted);padding:4px 11px;border-radius:6px;font-weight:600;font-size:12px;line-height:1.5;display:inline-flex;align-items:center;gap:6px;transition:background .15s,color .15s}
+.seg button:hover{color:var(--fg)}
+.seg button .ld{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.85}
+.seg button.on[data-mode="live"]{background:var(--accent);color:var(--accent-ink)}
+.seg button.on[data-mode="live"] .ld{animation:pulse 1.6s ease-in-out infinite}
+.seg button.on[data-mode="demo"]{background:var(--med);color:#1d1500}
+#tree-mode button.on{background:var(--accent);color:var(--accent-ink)}
+.sync{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);white-space:nowrap;font-family:var(--font-mono)}
+.sync .dot{margin-right:0}
+.icon-btn.spin svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+:root[data-mode="demo"] .live-only{display:none!important}
+:root[data-mode="live"] .demo-only{display:none!important}
+
+/* 연결 오류 배너 */
+.banner{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:var(--r-sm);border:1px solid color-mix(in srgb,var(--crit) 45%,var(--line));background:var(--crit-soft);font-size:13px}
+.banner svg{width:18px;height:18px;flex:none;stroke:var(--crit);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.banner .msg{min-width:0;flex:1}
+.banner .msg b{color:var(--crit)}
+.banner .msg .mono{color:var(--fg-2);font-size:11.5px}
+
+/* 라이브 모드 빈 상태 (API 없음 / 데이터 없음) */
+.estate{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:26px 16px;text-align:center;color:var(--muted);font-size:12.5px;border:1px dashed var(--line-strong);border-radius:var(--r-sm);background:var(--bg-2);min-height:96px}
+.estate svg{width:22px;height:22px;stroke:var(--muted);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.8;margin-bottom:3px}
+.estate b{color:var(--fg-2);font-weight:600;font-size:13px}
+.state.running{background:var(--med-soft);color:var(--med)}
+.state.running .dot{animation:pulse 1s ease-in-out infinite}
+@media (max-width:1180px){.sync{display:none}}
+@media (max-width:860px){.seg button{padding:4px 8px}.seg button .ld{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="주 메뉴">
+    <div class="brand">
+      <div class="mark">Z</div>
+      <div><span class="name">Pawprint</span><span class="sub">EDR Console</span></div>
+    </div>
+    <button class="nav-btn" data-view="dashboard"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/></svg>대시보드</button>
+    <button class="nav-btn" data-view="threats"><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M12 8v4M12 15h.01"/></svg>탐지·조사<span class="cnt" id="nav-threat-cnt">12</span></button>
+    <button class="nav-btn" data-view="activity"><svg viewBox="0 0 24 24"><path d="M3 12h4l3 7 4-14 3 7h4"/></svg>활동<span class="cnt" id="nav-act-cnt" style="background:var(--muted)">0</span></button>
+    <button class="nav-btn" data-view="hunt"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5M11 8v6M8 11h6"/></svg>헌팅</button>
+    <button class="nav-btn" data-view="network"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.3 11l9.4-4M7.3 13l9.4 4"/></svg>지형도</button>
+    <button class="nav-btn" data-view="hosts"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>엔드포인트</button>
+    <button class="nav-btn" data-view="response"><svg viewBox="0 0 24 24"><path d="M4 12h6l2-4 3 8 2-4h3"/></svg>대응</button>
+    <div class="rail-foot" id="rail-foot"><span class="ok"></span>서버 정상 · 수집 1,842 ev/s<br><span class="mono" style="font-size:11px">v0.1-proto · 2026-10-23</span></div>
+  </nav>
+
+  <main>
+    <header class="topbar">
+      <div style="min-width:0"><div class="title-row"><h1 id="view-title">대시보드</h1><span class="pill med demo-only" id="mode-badge" title="화면의 모든 데이터가 하드코딩된 샘플입니다">데모 데이터</span></div><div class="crumb" id="view-crumb">조직 전체 · 48 호스트 · 지난 24시간</div></div>
+      <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="global-search" placeholder="호스트, 해시, IP, 위협 ID 검색" aria-label="전역 검색"></label>
+      <!-- 데이터 소스 전환: 데모(샘플) / 라이브(서버 /api) -->
+      <div class="seg" id="mode-seg" role="group" aria-label="데이터 소스">
+        <button type="button" data-mode="demo" title="하드코딩 샘플 데이터"><span class="ld"></span>데모</button>
+        <button type="button" data-mode="live" title="서버 API 실데이터 (15초 자동 갱신)"><span class="ld"></span>라이브</button>
+      </div>
+      <div class="sync live-only" id="sync" aria-live="polite"><span class="dot off" id="sync-dot"></span><span id="sync-text">연결 대기</span></div>
+      <button class="icon-btn live-only" id="refresh-btn" title="지금 새로고침" aria-label="지금 새로고침"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button>
+      <select class="select" id="range" aria-label="시간 범위"><option>지난 24시간</option><option>지난 7일</option><option>지난 30일</option></select>
+      <button class="icon-btn" id="theme-btn" title="테마 전환" aria-label="테마 전환"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.5 0-1-.1-1.4A6 6 0 0 1 13.4 3.1C13 3 12.5 3 12 3z"/></svg></button>
+      <div class="avatar" title="분석가 jeeyh">JY</div>
+    </header>
+
+    <div class="content">
+      <!-- 라이브 모드 연결 오류 배너 -->
+      <div class="banner" id="conn-banner" hidden role="alert">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+        <div class="msg"><b>서버에 연결할 수 없습니다.</b> 마지막으로 받은 데이터를 표시합니다. <span class="mono" id="conn-err"></span></div>
+        <button class="btn sm" id="conn-retry"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>재시도</button>
+      </div>
+      <!-- ───── 대시보드 ───── -->
+      <section class="view" id="view-dashboard">
+        <div class="kpis" id="kpis"></div>
+        <div class="grid-main" style="margin-top:14px">
+          <div class="stack">
+            <div class="card">
+              <div class="card-h"><h3>24시간 탐지 추이</h3><div class="legend" id="tl-legend"></div></div>
+              <div class="card-b rel" id="tl-chart-wrap"></div>
+            </div>
+            <div class="grid-2">
+              <div class="card">
+                <div class="card-h"><h3>측면 이동 지형도</h3><button class="link-btn" data-goto="network">전체 보기 →</button></div>
+                <div class="card-b" id="mini-map"></div>
+              </div>
+              <div class="card">
+                <div class="card-h"><h3>MITRE ATT&amp;CK 전술 분포</h3><span class="hint">활성 탐지 기준</span></div>
+                <div class="card-b" id="tactics"></div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-h"><h3>호스트 위험도 히트맵</h3><span class="hint" id="heat-hint">엔드포인트 48대 · 위험 점수 heat</span></div>
+              <div class="card-b" id="risk-heatmap"></div>
+            </div>
+          </div>
+          <div class="stack">
+            <div class="card">
+              <div class="card-h"><h3>위험 호스트 Top 5</h3><button class="link-btn" data-goto="hosts">전체 →</button></div>
+              <div class="card-b" id="top-hosts"></div>
+            </div>
+            <div class="card">
+              <div class="card-h"><h3>실시간 탐지 피드</h3><span class="pill accent" style="font-size:11px" id="feed-pill">LIVE</span></div>
+              <div class="card-b tight" id="feed"></div>
+            </div>
+            <div class="card">
+              <div class="card-h"><h3>센서 상태</h3><span class="hint" id="sensor-hint">48 대</span></div>
+              <div class="card-b" id="sensor-health"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ───── 위협 ───── -->
+      <section class="view" id="view-threats" hidden>
+        <div id="threat-list-pane">
+          <div class="card">
+            <div class="card-h">
+              <div class="toolbar">
+                <div class="chips" id="sev-chips">
+                  <button class="chip on" data-sev="all">전체</button>
+                  <button class="chip crit" data-sev="crit">Critical</button>
+                  <button class="chip high" data-sev="high">High</button>
+                  <button class="chip med" data-sev="med">Medium</button>
+                  <button class="chip low" data-sev="low">Low</button>
+                </div>
+                <select class="select" id="status-filter"><option value="all">모든 상태</option><option value="active">신규</option><option value="investigating">조사중</option><option value="responding">봉쇄중</option><option value="closed">종결</option></select>
+                <select class="select" id="source-filter"><option value="all">모든 출처</option><option value="host">호스트 탐지</option><option value="server">서버 상관 탐지</option></select>
+              </div>
+              <span class="hint" id="threat-count"></span>
+            </div>
+            <div class="card-b tight tbl-wrap"><table class="tbl" id="threat-table"><thead><tr><th>심각도</th><th>위협</th><th>호스트</th><th>전술 / 기법</th><th>출처</th><th>상태</th><th>탐지 시각</th></tr></thead><tbody></tbody></table></div>
+          </div>
+        </div>
+        <div id="threat-detail-pane" hidden></div>
+      </section>
+
+      <!-- ───── 활동(Activity) ───── -->
+      <section class="view" id="view-activity" hidden>
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-h">
+            <div class="toolbar">
+              <div class="chips" id="act-chips">
+                <button class="chip on" data-cat="all">전체</button>
+                <button class="chip" data-cat="persistence">지속성</button>
+                <button class="chip" data-cat="lateral">측면 이동</button>
+                <button class="chip" data-cat="c2">명령제어</button>
+                <button class="chip" data-cat="defense-evasion">방어 회피</button>
+              </div>
+            </div>
+            <span class="hint">위협이 아닌 베이스라인 행위 · informational · 위험 점수에 영향 없음</span>
+          </div>
+          <div class="card-b tight"><div class="feed" id="act-feed"></div></div>
+        </div>
+      </section>
+
+      <!-- ───── 헌팅 ───── -->
+      <section class="view" id="view-hunt" hidden>
+        <div class="card">
+          <div class="card-h"><h3>위협 헌팅 (Threat Hunting)</h3><span class="hint" id="hunt-hint">48 호스트 · 지난 7일 · 2.4M 이벤트 인덱스</span></div>
+          <div class="card-b">
+            <textarea class="query" id="query" spellcheck="false">process where name == "powershell.exe" and cmdline contains "-enc"</textarea>
+            <div class="toolbar" style="margin-top:10px">
+              <button class="btn primary" id="run-query"><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>실행</button>
+              <button class="btn" id="save-rule"><svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg>탐지 룰로 저장</button>
+              <button class="btn ghost" id="save-query">질의 저장</button>
+              <span class="muted small" style="margin-left:auto" id="hunt-note">프로토타입: 따옴표 안의 값으로 샘플 이벤트를 검색합니다</span>
+            </div>
+            <div style="margin-top:14px" class="muted small">헌팅 팩</div>
+            <div class="presets" id="presets" style="margin-top:6px"></div>
+          </div>
+        </div>
+        <div class="grid-main" style="margin-top:14px">
+          <div class="card">
+            <div class="card-h"><div class="result-head"><span class="n" id="hit-n">0</span><span>건 일치</span><span class="muted small" id="hit-meta"></span></div><button class="link-btn" id="export-csv">CSV 내보내기</button></div>
+            <div class="card-b tight tbl-wrap"><table class="tbl" id="hunt-table"><thead><tr><th>시각</th><th>호스트</th><th>사용자</th><th>프로세스</th><th>명령줄</th><th></th></tr></thead><tbody></tbody></table></div>
+          </div>
+          <div class="stack">
+            <div class="card"><div class="card-h"><h3>호스트별 일치</h3></div><div class="card-b" id="hunt-hosts"></div></div>
+            <div class="card"><div class="card-h"><h3>시간대별 분포</h3></div><div class="card-b rel" id="hunt-time"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ───── 지형도 ───── -->
+      <section class="view" id="view-network" hidden>
+        <div class="grid-main">
+          <div class="card">
+            <div class="card-h">
+              <div><h3>공격 지형도 (Attack Map)</h3><span class="hint" id="map-hint">캠페인 CAMP-07 · Patient Zero FIN-PC-012 · 5단계 확산 (1건 차단)</span></div>
+              <div class="playbar" id="playbar"></div>
+            </div>
+            <div class="card-b"><div class="map-wrap rel" id="map-wrap"></div>
+              <div class="legend" style="margin-top:10px">
+                <span><i style="background:var(--crit)"></i>측면 이동 (성공)</span><span><i style="background:#7a5af5"></i>차단됨 / 격리</span><span><i style="background:var(--high)"></i>위험 높음</span><span><i style="background:var(--good)"></i>정상</span><span><i style="background:var(--muted);opacity:.5"></i>센서 오프라인</span><span style="margin-left:auto">위험도 <span class="heat-swatch"></span> 낮음→높음 · 3D 기둥 높이</span>
+              </div>
+            </div>
+          </div>
+          <div class="stack">
+            <div class="card">
+              <div class="card-h"><h3>서버 상관 탐지: 확산 경로</h3><span class="pill crit" id="hop-pill">Critical</span></div>
+              <div class="card-b"><div class="hop-list" id="hop-list"></div></div>
+            </div>
+            <div class="card" id="map-side">
+              <div class="card-h"><h3>호스트 상세</h3></div>
+              <div class="card-b" id="map-host-detail"><div class="empty">지형도에서 호스트를 선택하세요</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ───── 호스트 ───── -->
+      <section class="view" id="view-hosts" hidden>
+        <div class="card">
+          <div class="card-h"><h3>엔드포인트 인벤토리 (Endpoints)</h3><span class="hint" id="hosts-hint">센서 48 대 중 12 대 표시 (샘플)</span></div>
+          <div class="card-b tight tbl-wrap"><table class="tbl" id="host-table"><thead><tr><th>호스트</th><th>IP</th><th>OS</th><th>사용자</th><th>센서</th><th>버전</th><th>위험 점수</th><th>활성 위협</th><th>격리</th><th></th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- ───── 대응 이력 ───── -->
+      <section class="view" id="view-response" hidden>
+        <div class="card">
+          <div class="card-h"><h3>대응 명령 추적 (Response)</h3><span class="hint" id="resp-count"></span></div>
+          <div class="card-b tight tbl-wrap"><table class="tbl" id="resp-table"><thead><tr><th>시각</th><th>명령</th><th>대상</th><th>호스트</th><th>위협</th><th>승인자</th><th>상태</th><th>소요</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="modal-bg" id="modal" hidden></div>
+<div class="toasts" id="toasts"></div>
+
+<script>
+/* ============================================================
+   Pawprint EDR Console — 프로토타입 스크립트
+   정적 샘플 데이터. 대응 명령은 서버 전송을 시뮬레이션합니다.
+   (악성 행위는 콘솔이 표시하는 "탐지 라벨/근거" 수준으로만 표현)
+   ============================================================ */
+'use strict';
+const $ = (s,r=document)=>r.querySelector(s);
+const $$ = (s,r=document)=>Array.from(r.querySelectorAll(s));
+const el = (t,c,txt)=>{const e=document.createElement(t); if(c)e.className=c; if(txt!=null)e.textContent=txt; return e;};
+const esc = s => String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+
+/* ───── 도메인 데이터 ───── */
+const SEV_LABEL={crit:'Critical',high:'High',med:'Medium',low:'Low'};
+const SEV_COLOR={crit:'var(--crit)',high:'var(--high)',med:'var(--med)',low:'var(--low)'};
+const STATUS_LABEL={active:'신규',investigating:'조사중',responding:'봉쇄중',closed:'종결'};
+
+const DEMO={};
+/* DATA = 현재 화면이 읽는 데이터 모델. 데모 모드에서는 DEMO 그 자체, 라이브 모드에서는 /api 응답을 매핑한 LIVE 객체.
+   모든 render* 함수는 DATA.* 만 참조하며 state.mode 가 어떤 객체를 바인딩할지 정한다(bindData 참조). */
+let DATA=DEMO;
+/* 데모 호스트 12대(48대 서사 중 표시분). 지형도 좌표(x,y) 포함 */
+DEMO.totalHosts=48;
+DEMO.hosts=[
+ {id:'FIN-PC-012',ip:'10.10.1.12',subnet:'office',os:'Windows 11 23H2',user:'kim.jy',sensor:'on',ver:'1.4.2',risk:96,iso:false,x:120,y:175,pz:true},
+ {id:'FIN-PC-007',ip:'10.10.1.7',subnet:'office',os:'Windows 11 23H2',user:'lee.sh',sensor:'on',ver:'1.4.2',risk:54,iso:false,x:120,y:345},
+ {id:'HR-LT-03',ip:'10.10.1.33',subnet:'office',os:'Windows 10 22H2',user:'park.mj',sensor:'on',ver:'1.4.1',risk:80,iso:false,x:315,y:175},
+ {id:'MKT-PC-021',ip:'10.10.1.21',subnet:'office',os:'Windows 11 23H2',user:'choi.ys',sensor:'on',ver:'1.4.2',risk:12,iso:false,x:315,y:345},
+ {id:'SALES-LT-09',ip:'10.10.1.49',subnet:'office',os:'Windows 11 22H2',user:'jung.hw',sensor:'off',ver:'1.3.9',risk:8,iso:false,x:215,y:470},
+ {id:'FILESRV01',ip:'10.10.2.21',subnet:'server',os:'Windows Server 2022',user:'svc_backup',sensor:'on',ver:'1.4.2',risk:88,iso:false,x:585,y:150},
+ {id:'DC01',ip:'10.10.2.10',subnet:'server',os:'Windows Server 2022',user:'SYSTEM',sensor:'on',ver:'1.4.2',risk:90,iso:false,x:585,y:300},
+ {id:'APP-SRV-02',ip:'10.10.2.32',subnet:'server',os:'Windows Server 2019',user:'svc_app',sensor:'on',ver:'1.4.2',risk:15,iso:false,x:520,y:450},
+ {id:'DB-SRV-01',ip:'10.10.2.41',subnet:'server',os:'Windows Server 2022',user:'svc_sql',sensor:'on',ver:'1.4.2',risk:18,iso:false,x:660,y:450},
+ {id:'DEV-WS-07',ip:'10.10.3.17',subnet:'dev',os:'Windows 11 23H2',user:'han.dw',sensor:'on',ver:'1.4.2',risk:62,iso:false,x:835,y:175},
+ {id:'DEV-WS-11',ip:'10.10.3.21',subnet:'dev',os:'Windows 11 23H2',user:'oh.sj',sensor:'on',ver:'1.4.2',risk:9,iso:false,x:835,y:345},
+ {id:'BUILD-01',ip:'10.10.3.50',subnet:'dev',os:'Windows Server 2019',user:'svc_build',sensor:'deg',ver:'1.4.0',risk:5,iso:false,x:835,y:470},
+];
+DEMO.subnets=[
+ {id:'office',name:'사무망',cidr:'10.10.1.0/24',x:20,y:55,w:410,h:470},
+ {id:'server',name:'서버망',cidr:'10.10.2.0/24',x:465,y:55,w:245,h:470},
+ {id:'dev',name:'개발망',cidr:'10.10.3.0/24',x:745,y:55,w:190,h:470},
+];
+DEMO.hops=[
+ {n:1,from:'FIN-PC-012',to:'FILESRV01',t:'23:41',tech:'SMB 관리 공유 · 원격 서비스 생성',short:'SMB',acct:'svc_backup',bend:-38,threat:'THR-1044'},
+ {n:2,from:'FILESRV01',to:'DC01',t:'23:52',tech:'WMI 원격 프로세스 실행',short:'WMI',acct:'svc_backup',bend:-28,threat:'THR-1045'},
+ {n:3,from:'DC01',to:'HR-LT-03',t:'00:07',tech:'RDP 대화형 로그온',short:'RDP',acct:'administrator',bend:-48,threat:'THR-1046'},
+ {n:4,from:'FIN-PC-012',to:'DEV-WS-07',t:'00:15',tech:'WinRM 원격 셸',short:'WinRM',acct:'kim.jy',bend:-150,threat:'THR-1048'},
+ {n:5,from:'FIN-PC-012',to:'FIN-PC-007',t:'00:21',tech:'SMB 접근 시도 · 센서가 차단',short:'차단',acct:'svc_backup',bend:40,blocked:true,threat:'THR-1049'},
+];
+
+const node=(id,type,label,sub,parent,flag,detail)=>({id,type,label,sub,parent,flag,detail});
+const ENC_NOTE='Base64 인코딩 명령 · 숨김 창. 디코딩 결과는 외부 호스트에서 파일을 받아 실행하는 형태. 전체 원본은 이벤트 상세 참조.';
+
+DEMO.threats=[
+ {id:'THR-1042',sev:'crit',title:'문서 매크로가 스크립트 인터프리터를 호출한 실행 체인',host:'FIN-PC-012',user:'kim.jy',
+  tactic:'초기 침투 · 실행 · 명령제어',tech:['T1566.001 피싱 첨부','T1059.001 PowerShell','T1105 원격 파일 전송','T1547.001 Run 키 지속성'],
+  time:'23:38',ago:'43분 전',status:'active',conf:94,source:'host',
+  summary:'사용자 kim.jy 가 메일 첨부 문서를 열람한 뒤 Office 프로세스가 숨김 PowerShell 을 자식으로 생성했습니다. 해당 스크립트가 외부 주소(TI 상 악성)에서 서명 없는 모듈을 받아 rundll32 로 실행했고, Run 키 지속성과 LSASS 메모리 접근이 이어졌습니다. 23:41 부터 FILESRV01 로 측면 이동이 시작되어 캠페인 CAMP-07 의 Patient Zero 로 판단됩니다.',
+  tree:[
+   node('n1','process','explorer.exe','PID 3120 · kim.jy',null,'',{cmd:'C:\\\\Windows\\\\explorer.exe',sig:'Microsoft Windows (서명 유효)',user:'PAWPRINT\\\\kim.jy'}),
+   node('n2','process','WINWORD.EXE','PID 4420 · 첨부 문서',' n1','warn',{cmd:'WINWORD.EXE /n "C:\\\\Users\\\\kim.jy\\\\Downloads\\\\견적서_최종.docm"',sig:'Microsoft Corporation (서명 유효)',user:'PAWPRINT\\\\kim.jy',note:'매크로 포함 문서(.docm) 열람. 메일 첨부에서 저장됨.'}),
+   node('n3','process','powershell.exe','PID 4812 · 숨김/인코딩','n2','flag',{cmd:'powershell.exe -nop -w hidden -enc [Base64 · 512자]',decoded:'(디코딩 요약) 외부 호스트에서 모듈 다운로드 후 TEMP 에 저장',note:ENC_NOTE+' 룰 PAW-R-0113.',sig:'Microsoft Windows',user:'PAWPRINT\\\\kim.jy'}),
+   node('n4','net','185.220.101.45:443','TCP · 외부','n3','flag',{dst:'185.220.101.45:443 (TCP)',geo:'NL · AS208294',ti:'TI 3개 피드 일치 · 익명 네트워크 출구',bytes:'수신 212 KB'}),
+   node('n5','file','upd.dll','쓰기 · %TEMP%','n3','flag',{path:'C:\\\\Users\\\\kim.jy\\\\AppData\\\\Local\\\\Temp\\\\upd.dll',size:'214,528 bytes',hash:'3b7c1f9e…d41a',sig:'서명 없음',ti:'평판 41/72 · 로더 계열'}),
+   node('n6','process','rundll32.exe','PID 5104 · TEMP DLL','n3','flag',{cmd:'rundll32.exe %TEMP%\\\\upd.dll,Start',sig:'Microsoft Windows',user:'PAWPRINT\\\\kim.jy',note:'서명 없는 TEMP 경로 DLL 로드. 룰 PAW-R-0207.'}),
+   node('n7','reg','HKCU\\…\\Run\\Updater','값 생성 · 지속성','n6','flag',{key:'HKCU\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run',value:'Updater → rundll32.exe %TEMP%\\\\upd.dll,Start',note:'로그온 시 자동 실행 (T1547.001)'}),
+   node('n8','net','185.220.101.45:8443','주기적 비콘','n6','flag',{dst:'185.220.101.45:8443 (TCP)',pattern:'약 60초 간격 · 23회',ti:'명령제어 채널 추정'}),
+   node('n9','handle','lsass.exe','민감 프로세스 핸들','n6','flag',{target:'lsass.exe (PID 788)',access:'읽기 권한 핸들 열기',note:'자격 증명 접근 기법 지표 → THR-1043 으로 연결'}),
+  ],
+  timeline:[
+   ['23:37','low','메일 첨부 저장: <code>견적서_최종.docm</code> (외부 발신 도메인)'],
+   ['23:38','med','WINWORD.EXE 가 매크로 포함 문서 열람, VBA 실행'],
+   ['23:38','crit','WINWORD.EXE → 숨김/인코딩 powershell.exe 생성 (룰 PAW-R-0113)'],
+   ['23:38','crit','powershell.exe → 185.220.101.45:443 아웃바운드 (TI 악성)'],
+   ['23:38','crit','파일 생성 <code>%TEMP%\\upd.dll</code> · 서명 없음 · 평판 41/72'],
+   ['23:38','crit','rundll32.exe 가 TEMP DLL 로드 (룰 PAW-R-0207)'],
+   ['23:38','high','Run 키 지속성 등록 <code>HKCU\\…\\Run\\Updater</code>'],
+   ['23:38','crit','rundll32.exe → lsass.exe 읽기 핸들 · THR-1043 생성'],
+   ['23:39','high','185.220.101.45:8443 주기적 비콘 시작'],
+   ['23:41','crit','FILESRV01 로 SMB 측면 이동 시작 → 서버 상관 탐지 CAMP-07'],
+  ],
+  iocs:[{k:'SHA-256',v:'3b7c1f9e2a84d6f0c1b3e7a9f2d4c6e8…d41a'},{k:'IP',v:'185.220.101.45'},{k:'파일',v:'%TEMP%\\upd.dll'},{k:'파일',v:'Downloads\\견적서_최종.docm'},{k:'레지스트리',v:'HKCU\\…\\Run\\Updater'},{k:'계정',v:'PAWPRINT\\kim.jy'}],
+  actions:[
+   {type:'kill',title:'프로세스 종료',target:'rundll32.exe (PID 5104), powershell.exe (PID 4812)',why:'명령제어 비콘과 LSASS 접근을 즉시 중단합니다. 사용자 영향 없음.',risk:'낮음'},
+   {type:'collect',title:'파일 수집',target:'%TEMP%\\upd.dll, Downloads\\견적서_최종.docm',why:'삭제 전 분석용 원본 확보. 암호화 후 서버 보관함에 저장.',risk:'없음'},
+   {type:'delete',title:'파일 삭제',target:'%TEMP%\\upd.dll',why:'로더 제거. 실행 대상이 사라져 Run 키 지속성도 무력화.',risk:'낮음'},
+   {type:'block',title:'네트워크 차단',target:'185.220.101.45 (전체 포트) · 전 호스트 적용',why:'명령제어 통신 차단. 다른 호스트의 동일 IP 연결도 함께 차단.',risk:'없음'},
+   {type:'isolate',title:'호스트 격리',target:'FIN-PC-012 (Pawprint 서버 통신만 허용)',why:'측면 이동의 출발점입니다. 추가 확산을 막기 위해 격리를 권고합니다.',risk:'중간 · 업무 중단'},
+  ]},
+ {id:'THR-1043',sev:'crit',title:'LSASS 메모리 접근을 통한 자격 증명 접근 지표',host:'FIN-PC-012',user:'kim.jy',
+  tactic:'자격 증명 접근',tech:['T1003.001 LSASS 메모리'],time:'23:38',ago:'42분 전',status:'active',conf:91,source:'host',
+  summary:'서명되지 않은 모듈을 로드한 rundll32.exe 가 lsass.exe 에 읽기 권한 핸들을 열었고, 직후 대용량 임시 파일 쓰기와 외부 업로드가 관측되었습니다. svc_backup 계정 재사용으로 이어진 것으로 보입니다.',
+  tree:[
+   node('a1','process','rundll32.exe','PID 5104 · TEMP DLL',null,'flag',{cmd:'rundll32.exe %TEMP%\\\\upd.dll,Start',user:'PAWPRINT\\\\kim.jy'}),
+   node('a2','handle','lsass.exe','민감 프로세스 핸들','a1','flag',{target:'lsass.exe (PID 788)',access:'읽기 권한 핸들',note:'자격 증명 접근 지표'}),
+   node('a3','file','ls.dmp','쓰기 · 48 MB','a1','flag',{path:'C:\\\\Windows\\\\Temp\\\\ls.dmp',size:'48 MB',note:'메모리 덤프 패턴'}),
+   node('a4','net','185.220.101.45:8443','업로드','a1','flag',{dst:'185.220.101.45:8443',bytes:'송신 48 MB'}),
+  ],
+  timeline:[['23:38','crit','rundll32.exe → lsass.exe 읽기 핸들'],['23:38','crit','<code>C:\\Windows\\Temp\\ls.dmp</code> 생성 (48 MB)'],['23:38','high','ls.dmp 185.220.101.45:8443 업로드'],['23:41','crit','svc_backup 로 FILESRV01 로그온 성공 (상관)']],
+  iocs:[{k:'파일',v:'C:\\Windows\\Temp\\ls.dmp'},{k:'IP',v:'185.220.101.45'},{k:'계정',v:'PAWPRINT\\svc_backup (재사용 의심)'}],
+  actions:[
+   {type:'kill',title:'프로세스 종료',target:'rundll32.exe (PID 5104)',why:'덤프 및 업로드 중단',risk:'낮음'},
+   {type:'collect',title:'파일 수집',target:'C:\\Windows\\Temp\\ls.dmp',why:'유출 범위 확인',risk:'없음'},
+   {type:'delete',title:'파일 삭제',target:'C:\\Windows\\Temp\\ls.dmp',why:'덤프 파일 제거',risk:'없음'},
+   {type:'isolate',title:'호스트 격리',target:'FIN-PC-012',why:'재사용 자격 증명 차단 (AD 계정 비활성화 병행 권고)',risk:'중간'},
+  ]},
+ {id:'THR-1044',sev:'crit',title:'관리 공유를 통한 원격 서비스 생성 (측면 이동)',host:'FILESRV01',user:'svc_backup',
+  tactic:'측면 이동 · 실행',tech:['T1021.002 SMB/관리 공유','T1569.002 서비스 실행'],time:'23:41',ago:'40분 전',status:'investigating',conf:89,source:'server',
+  summary:'서버 상관 탐지: FIN-PC-012 의 SMB(445) 아웃바운드와 FILESRV01 의 인바운드 수락, 직후 services.exe 가 임의 이름 서비스를 생성·실행한 사건이 2초 내 매칭되었습니다. svc_backup 은 백업 서버 외 로그온 이력이 없습니다.',
+  tree:[
+   node('b0','net','FIN-PC-012 → :445','인바운드 SMB',null,'flag',{src:'FIN-PC-012 (10.10.1.12)',dst:'FILESRV01:445',acct:'svc_backup'}),
+   node('b1','file','ZXQ-7f3a.exe','쓰기 · 관리 공유','b0','flag',{path:'C:\\\\Windows\\\\ZXQ-7f3a.exe',hash:'3b7c1f9e…d41a',note:'FIN-PC-012 모듈과 동일 해시 계열'}),
+   node('b2','process','services.exe','PID 712',null,'',{cmd:'C:\\\\Windows\\\\System32\\\\services.exe'}),
+   node('b3','process','ZXQ-7f3a.exe','PID 6120 · 서비스','b2','flag',{cmd:'C:\\\\Windows\\\\ZXQ-7f3a.exe',sig:'서명 없음',user:'NT AUTHORITY\\\\SYSTEM',note:'임의 7자 이름 서비스 · 원격 실행 패턴'}),
+   node('b4','process','cmd.exe','PID 6188 · 정찰','b3','flag',{cmd:'cmd.exe /c whoami /all & net group ...',note:'권한/그룹 정찰'}),
+   node('b5','net','DC01:135','WMI → DC01','b3','flag',{dst:'DC01:135',note:'다음 단계 → THR-1045'}),
+  ],
+  timeline:[['23:41','high','FIN-PC-012 → FILESRV01:445 SMB 세션 (svc_backup)'],['23:41','crit','관리 공유에 ZXQ-7f3a.exe 기록'],['23:41','crit','services.exe 가 서비스 생성 및 시작'],['23:41','high','whoami /all, net group 정찰'],['23:52','crit','DC01 로 WMI 연결 (다음 단계)']],
+  iocs:[{k:'파일',v:'C:\\Windows\\ZXQ-7f3a.exe'},{k:'서비스',v:'ZXQ-7f3a'},{k:'계정',v:'PAWPRINT\\svc_backup'},{k:'출발',v:'FIN-PC-012'}],
+  actions:[
+   {type:'kill',title:'프로세스 종료',target:'ZXQ-7f3a.exe (PID 6120) + 서비스 삭제',why:'원격 실행 채널 제거',risk:'낮음'},
+   {type:'collect',title:'파일 수집',target:'C:\\Windows\\ZXQ-7f3a.exe',why:'샘플 비교 분석',risk:'없음'},
+   {type:'delete',title:'파일 삭제',target:'C:\\Windows\\ZXQ-7f3a.exe',why:'재실행 방지',risk:'없음'},
+   {type:'block',title:'네트워크 차단',target:'FIN-PC-012 → FILESRV01 445/135',why:'출발 호스트의 재접근 차단',risk:'낮음'},
+  ]},
+ {id:'THR-1045',sev:'high',title:'WMI 를 이용한 도메인 컨트롤러 원격 실행',host:'DC01',user:'svc_backup',
+  tactic:'측면 이동 · 실행',tech:['T1047 WMI'],time:'23:52',ago:'29분 전',status:'investigating',conf:84,source:'server',
+  summary:'FILESRV01 에서 DC01 로 WMI 연결 후 WmiPrvSE.exe 자식으로 스크립트 인터프리터가 생성되었습니다. 도메인 컨트롤러에서의 원격 실행은 즉시 조사가 필요합니다.',
+  tree:[
+   node('c1','process','WmiPrvSE.exe','PID 3344',null,'warn',{cmd:'C:\\\\Windows\\\\System32\\\\wbem\\\\WmiPrvSE.exe'}),
+   node('c2','process','powershell.exe','PID 5560 · 인코딩','c1','flag',{cmd:'powershell.exe -nop -enc [Base64]',note:ENC_NOTE}),
+   node('c3','net','10.10.2.21','FILESRV01 에서 유입','c1','flag',{src:'FILESRV01 (10.10.2.21)',dst:'DC01 WMI'}),
+  ],
+  timeline:[['23:52','high','FILESRV01 → DC01 WMI 연결 (svc_backup)'],['23:52','crit','WmiPrvSE.exe → 인코딩 powershell.exe'],['00:01','high','DC01 에서 디렉터리 서비스 다량 조회']],
+  iocs:[{k:'계정',v:'PAWPRINT\\svc_backup'},{k:'호스트',v:'DC01 (10.10.2.10)'},{k:'출발',v:'FILESRV01'}],
+  actions:[
+   {type:'kill',title:'프로세스 종료',target:'powershell.exe (PID 5560) on DC01',why:'DC 원격 실행 중단',risk:'중간 · DC'},
+   {type:'block',title:'네트워크 차단',target:'FILESRV01 → DC01 WMI(135/DCOM)',why:'측면 이동 경로 차단',risk:'낮음'},
+   {type:'isolate',title:'호스트 격리',target:'FILESRV01',why:'DC 로의 추가 이동 차단',risk:'높음 · 서버'},
+  ]},
+ {id:'THR-1046',sev:'high',title:'도메인 계정으로의 비정상 RDP 대화형 로그온',host:'HR-LT-03',user:'administrator',
+  tactic:'측면 이동',tech:['T1021.001 RDP'],time:'00:07',ago:'14분 전',status:'active',conf:72,source:'server',
+  summary:'DC01 에서 HR-LT-03 로 administrator RDP 로그온(유형 10)이 발생했습니다. 해당 시간대 관리자 접속 일정이 없습니다.',
+  tree:[node('d1','net','DC01 → HR-LT-03:3389','RDP',null,'flag',{src:'DC01',dst:'HR-LT-03:3389',acct:'administrator'}),node('d2','process','explorer.exe','대화형 세션','d1','warn',{user:'Pawprint\\\\administrator'})],
+  timeline:[['00:07','high','DC01 → HR-LT-03 RDP 로그온 (type 10, administrator)']],
+  iocs:[{k:'계정',v:'Pawprint\\administrator'},{k:'호스트',v:'HR-LT-03'}],
+  actions:[{type:'block',title:'네트워크 차단',target:'DC01 → HR-LT-03 3389',why:'RDP 경로 차단',risk:'낮음'},{type:'isolate',title:'호스트 격리',target:'HR-LT-03',why:'확산 억제',risk:'중간'}]},
+ {id:'THR-1048',sev:'high',title:'WinRM 을 통한 개발 워크스테이션 원격 셸',host:'DEV-WS-07',user:'kim.jy',
+  tactic:'측면 이동',tech:['T1021.006 WinRM'],time:'00:15',ago:'6분 전',status:'active',conf:68,source:'server',
+  summary:'FIN-PC-012 에서 DEV-WS-07 로 WinRM(5985) 연결 후 wsmprovhost.exe 자식 프로세스가 생성되었습니다.',
+  tree:[node('e1','net','FIN-PC-012 → :5985','WinRM',null,'flag',{src:'FIN-PC-012',dst:'DEV-WS-07:5985'}),node('e2','process','wsmprovhost.exe','PID 4102','e1','flag',{user:'PAWPRINT\\\\kim.jy'})],
+  timeline:[['00:15','high','FIN-PC-012 → DEV-WS-07 WinRM 연결']],
+  iocs:[{k:'계정',v:'PAWPRINT\\kim.jy'},{k:'호스트',v:'DEV-WS-07'}],
+  actions:[{type:'block',title:'네트워크 차단',target:'FIN-PC-012 → DEV-WS-07 5985',why:'WinRM 차단',risk:'낮음'},{type:'isolate',title:'호스트 격리',target:'DEV-WS-07',why:'확산 억제',risk:'중간'}]},
+ {id:'THR-1049',sev:'med',title:'SMB 측면 이동 시도 — 센서가 차단',host:'FIN-PC-007',user:'svc_backup',
+  tactic:'측면 이동 (차단됨)',tech:['T1021.002 SMB'],time:'00:21',ago:'방금',status:'closed',conf:80,source:'server',
+  summary:'FIN-PC-012 에서 FIN-PC-007 로의 SMB 접근 시도가 자동 차단 정책에 의해 거부되었습니다. 조치가 이미 적용되어 종결 처리되었습니다.',
+  tree:[node('f1','net','FIN-PC-012 → :445','차단됨',null,'flag',{src:'FIN-PC-012',dst:'FIN-PC-007:445',note:'WFP 필터가 거부'})],
+  timeline:[['00:21','med','SMB 접근 시도 거부 (자동 차단 정책)']],
+  iocs:[{k:'출발',v:'FIN-PC-012'},{k:'대상',v:'FIN-PC-007'}],
+  actions:[{type:'block',title:'네트워크 차단',target:'이미 차단됨',why:'자동 정책으로 적용 완료',risk:'없음',done:true}]},
+ {id:'THR-1051',sev:'med',title:'예약 작업을 통한 지속성 등록',host:'DEV-WS-07',user:'han.dw',
+  tactic:'지속성',tech:['T1053.005 예약 작업'],time:'00:12',ago:'9분 전',status:'investigating',conf:61,source:'host',
+  summary:'schtasks 로 로그온 트리거 예약 작업이 등록되었습니다. 실행 대상이 사용자 임시 폴더의 스크립트입니다.',
+  tree:[node('g1','process','schtasks.exe','PID 2210',null,'flag',{cmd:'schtasks /create /sc onlogon /tn "Updater" ...'})],
+  timeline:[['00:12','med','예약 작업 "Updater" 등록 (onlogon)']],
+  iocs:[{k:'작업',v:'\\Updater'},{k:'호스트',v:'DEV-WS-07'}],
+  actions:[{type:'delete',title:'파일 삭제',target:'예약 작업 대상 스크립트',why:'지속성 제거',risk:'낮음'},{type:'kill',title:'작업 제거',target:'예약 작업 \\Updater',why:'지속성 제거',risk:'낮음'}]},
+ {id:'THR-1052',sev:'low',title:'LOLBin: certutil 로 원격 파일 다운로드',host:'FIN-PC-007',user:'lee.sh',
+  tactic:'명령제어',tech:['T1105 원격 파일 전송'],time:'22:40',ago:'1시간 전',status:'active',conf:45,source:'host',
+  summary:'certutil -urlcache 구문으로 외부 파일을 받은 흔적입니다. 대상 도메인은 현재 평판이 중립이며 추가 확인이 필요합니다.',
+  tree:[node('h1','process','certutil.exe','PID 3380',null,'warn',{cmd:'certutil -urlcache -f http://… file.tmp'})],
+  timeline:[['22:40','low','certutil -urlcache 다운로드']],
+  iocs:[{k:'프로세스',v:'certutil.exe'},{k:'호스트',v:'FIN-PC-007'}],
+  actions:[{type:'collect',title:'파일 수집',target:'다운로드된 file.tmp',why:'평판 확인',risk:'없음'}]},
+];
+
+/* 헌팅 샘플 이벤트 */
+DEMO.huntEvents=[
+ {t:'23:38:14',host:'FIN-PC-012',user:'kim.jy',proc:'powershell.exe',cmd:'powershell.exe -nop -w hidden -enc [Base64 · 512자]',threat:'THR-1042'},
+ {t:'23:52:41',host:'DC01',user:'svc_backup',proc:'powershell.exe',cmd:'powershell.exe -nop -enc [Base64]',threat:'THR-1045'},
+ {t:'00:15:53',host:'DEV-WS-07',user:'kim.jy',proc:'powershell.exe',cmd:'powershell.exe -ep bypass -enc [Base64]',threat:'THR-1048'},
+ {t:'09:11:02',host:'MKT-PC-021',user:'choi.ys',proc:'powershell.exe',cmd:'powershell.exe -File C:\\Scripts\\daily-report.ps1',threat:null},
+ {t:'22:40:05',host:'FIN-PC-007',user:'lee.sh',proc:'certutil.exe',cmd:'certutil -urlcache -f http://cdn.example.net/file.tmp',threat:'THR-1052'},
+ {t:'00:12:30',host:'DEV-WS-07',user:'han.dw',proc:'schtasks.exe',cmd:'schtasks /create /sc onlogon /tn "Updater"',threat:'THR-1051'},
+ {t:'23:41:06',host:'FILESRV01',user:'svc_backup',proc:'cmd.exe',cmd:'cmd.exe /c whoami /all & net group "Domain Admins"',threat:'THR-1044'},
+ {t:'08:02:11',host:'DEV-WS-11',user:'oh.sj',proc:'powershell.exe',cmd:'powershell.exe Get-Process | Export-Csv procs.csv',threat:null},
+];
+const PRESETS=[
+ {name:'인코딩된 PowerShell',q:'process where name == "powershell.exe" and cmdline contains "-enc"'},
+ {name:'LOLBin 다운로드',q:'process where name == "certutil.exe" and cmdline contains "urlcache"'},
+ {name:'예약 작업 생성',q:'process where name == "schtasks.exe" and cmdline contains "/create"'},
+ {name:'원격 정찰',q:'process where cmdline contains "net group"'},
+];
+
+DEMO.responses=[
+ {t:'00:03',cmd:'네트워크 차단',target:'185.220.101.45',host:'전 호스트',threat:'THR-1042',by:'분석가 jeeyh',state:'done',dur:'2.1s'},
+ {t:'23:59',cmd:'호스트 격리',target:'ISOLATE',host:'FILESRV01',threat:'THR-1044',by:'분석가 jeeyh',state:'done',dur:'3.4s'},
+ {t:'00:21',cmd:'네트워크 차단',target:'FIN-PC-012 → FIN-PC-007',host:'FIN-PC-007',threat:'THR-1049',by:'자동 정책',state:'done',dur:'0.4s'},
+ {t:'00:18',cmd:'파일 수집',target:'%TEMP%\\upd.dll',host:'FIN-PC-012',threat:'THR-1042',by:'분석가 jeeyh',state:'done',dur:'5.8s'},
+];
+
+/* 데모 대시보드 집계(샘플 서사: 48대 중 12대 표시) */
+DEMO.kpis=[
+ {lbl:'위협 발생 호스트',val:7,of:'/ 48',cls:'crit-edge',delta:'+3',dir:'up',sub:'지난 24시간 신규 5',spark:[2,2,3,3,4,4,5,6,6,7,7,7],color:'var(--crit)'},
+ {lbl:'활성 위협',val:12,of:'',delta:'+4',dir:'up',sub:'Critical 3 · High 4 · Med 3 · Low 2',spark:[4,5,5,6,7,8,8,9,10,11,11,12],color:'var(--high)'},
+ {lbl:'센서 온라인',val:'95.8',of:'%',delta:'-2.1',dir:'down',sub:'46 온라인 · 1 저하 · 1 오프라인',spark:[98,98,97,97,96,96,96,95,95,96,95,95.8],color:'var(--good)'},
+ {lbl:'24시간 대응 실행',val:18,of:'건',delta:'+18',dir:'flat',sub:'종료 9 · 차단 5 · 수집 3 · 격리 1',spark:[0,1,2,4,6,8,9,11,13,15,16,18],color:'var(--accent)'},
+];
+// 24시간 탐지 추이: 2시간 × 12 구간, 심각도별 적층(합성 곡선)
+DEMO.trend=['00','02','04','06','08','10','12','14','16','18','20','22'].map((h,i)=>{
+ const base=Math.round(3+4*Math.sin(i/2)+(i>8?i*0.6:0));
+ return {h,low:base+2,med:Math.round(base*0.7)+1,high:i>7?Math.round(base*0.5)+1:1,crit:i>8?(i-8):0};
+});
+DEMO.tactics=[['실행',14],['측면 이동',9],['지속성',7],['명령제어',6],['자격 증명 접근',4],['정찰',3]];
+DEMO.sensorHealth={on:46,deg:1,off:1,versions:[['v1.4.2',41],['v1.4.1',5],['v1.4.0 이하',2]]};
+// 히트맵 합성 저위험 36대(실제 12 + 36 = 48)
+DEMO.heatExtra=(()=>{const out=[],pre=['WS','FIN','HR','MKT','DEV','OPS'];let seed=7;const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff;};for(let i=0;i<36;i++)out.push({id:pre[i%pre.length]+'-'+(100+i),risk:Math.floor(Math.pow(rnd(),2.2)*44)});return out;})();
+DEMO.mapHint='캠페인 CAMP-07 · Patient Zero FIN-PC-012 · 5단계 확산 (1건 차단)';
+DEMO.huntHint='48 호스트 · 지난 7일 · 2.4M 이벤트 인덱스';
+
+/* ───── 공통 UI ───── */
+function toast(msg,kind){const t=el('div','toast'+(kind?' '+kind:''));t.textContent=msg;$('#toasts').appendChild(t);setTimeout(()=>{t.style.transition='opacity .4s,transform .4s';t.style.opacity='0';t.style.transform='translateY(8px)';setTimeout(()=>t.remove(),400);},3600);}
+function pill(sev){return `<span class="pill ${sev}">${SEV_LABEL[sev]}</span>`;}
+function riskClass(r){return r>=85?'crit':r>=60?'high':r>=30?'med':'low';}
+
+/* 미니 스파크라인 (SVG path) */
+function spark(data,color,w=110,h=38){
+ const mn=Math.min(...data),mx=Math.max(...data),rng=(mx-mn)||1;
+ const pts=data.map((v,i)=>[i/(data.length-1)*w, h-4-((v-mn)/rng)*(h-8)]);
+ const d=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+ const area=`M0 ${h} `+pts.map(p=>'L'+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ')+` L${w} ${h} Z`;
+ const id='sg'+Math.random().toString(36).slice(2,7);
+ return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><path d="${area}" fill="url(#${id})"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${pts[pts.length-1][0].toFixed(1)}" cy="${pts[pts.length-1][1].toFixed(1)}" r="2.6" fill="${color}"/></svg>`;
+}
+
+/* ═══════════════ 대시보드 ═══════════════ */
+/* 라이브 모드 빈 상태 블록 (데모 데이터를 섞지 않는다) */
+function emptyState(title,sub){
+ return `<div class="estate"><svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 11h16M9 15h6"/></svg><b>${esc(title)}</b>${sub?`<span>${esc(sub)}</span>`:''}</div>`;
+}
+
+function renderDashboard(){
+ // KPI 타일: 데모는 고정 서사, 라이브는 bind 시점에 계산된 DATA.kpis (delta/spark 는 없을 수 있음)
+ const kpis=DATA.kpis||[];
+ $('#kpis').innerHTML=kpis.map(k=>`<div class="card kpi ${k.cls||''}">
+   <div class="lbl">${k.lbl}</div>
+   <div class="val num">${k.val}${k.of?`<span class="of">${k.of}</span>`:''}</div>
+   <div class="sub">${k.delta!=null?`<span class="delta ${k.dir}">${k.dir==='up'?'▲':k.dir==='down'?'▼':'•'} ${k.delta}</span>`:''}${esc(k.sub)}</div>
+   ${k.spark&&k.spark.length>1?spark(k.spark,k.color):''}
+ </div>`).join('');
+
+ renderTrend();
+ renderMiniMap();
+ renderTactics();
+ renderTopHosts();
+ renderFeed();
+ renderSensorHealth();
+ renderHeatmap();
+}
+
+function renderTrend(){
+ // 2시간 × 12 구간, 심각도별 적층. rows = DATA.trend (데모: 합성, 라이브: /api/detections 를 created_at 으로 버킷)
+ const rows=DATA.trend||[];
+ const colors={low:'var(--low)',med:'var(--med)',high:'var(--high)',crit:'var(--crit)'};
+ $('#tl-legend').innerHTML=['crit','high','med','low'].map(s=>`<span><i style="background:${colors[s]}"></i>${SEV_LABEL[s]}</span>`).join('');
+ if(!rows.length||!rows.some(r=>r.low+r.med+r.high+r.crit>0)){
+  $('#tl-chart-wrap').innerHTML=emptyState('지난 24시간 탐지 없음','/api/detections 에 최근 24시간 레코드가 없습니다');
+  return;
+ }
+ const W=640,H=230,pad={l:30,r:12,t:12,b:26};
+ const iw=W-pad.l-pad.r, ih=H-pad.t-pad.b;
+ const stacks=rows.map(r=>r.low+r.med+r.high+r.crit);
+ const mx=Math.max(...stacks,10), step=Math.ceil(mx/4);
+ const ymax=step*4;
+ const bw=iw/rows.length*0.62, gap=iw/rows.length;
+ let bars='';
+ rows.forEach((r,i)=>{
+  const cx=pad.l+gap*i+gap/2;
+  let acc=0;
+  ['low','med','high','crit'].forEach(sev=>{
+   const v=r[sev]; if(!v)return;
+   const hpx=v/ymax*ih;
+   const y=pad.t+ih-acc-hpx;
+   bars+=`<rect x="${(cx-bw/2).toFixed(1)}" y="${(y+1).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0,hpx-2).toFixed(1)}" rx="2" fill="${colors[sev]}" data-h="${r.h}" data-sev="${sev}" data-v="${v}"/>`;
+   acc+=hpx;
+  });
+ });
+ let grid='';
+ for(let g=0;g<=4;g++){const y=pad.t+ih-(g/4)*ih;grid+=`<line x1="${pad.l}" y1="${y.toFixed(1)}" x2="${W-pad.r}" y2="${y.toFixed(1)}"/><text x="${pad.l-6}" y="${(y+3).toFixed(1)}" text-anchor="end">${g*step}</text>`;}
+ const xl=rows.map((r,i)=>`<text x="${(pad.l+gap*i+gap/2).toFixed(1)}" y="${H-8}" text-anchor="middle">${r.h}</text>`).join('');
+ $('#tl-chart-wrap').innerHTML=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="24시간 심각도별 탐지 추이"><g class="grid">${grid}</g><line class="axis" x1="${pad.l}" y1="${pad.t+ih}" x2="${W-pad.r}" y2="${pad.t+ih}"/>${bars}<g>${xl}</g></svg><div class="tip" id="tl-tip" hidden></div>`;
+ const wrap=$('#tl-chart-wrap'),tip=$('#tl-tip');
+ // 재렌더 때 리스너가 누적되지 않도록 on* 속성으로 교체
+ wrap.onmousemove=e=>{
+  const r=e.target;
+  if(r.tagName==='rect'&&r.dataset.sev){
+   const b=wrap.getBoundingClientRect();
+   tip.hidden=false;
+   tip.style.left=(e.clientX-b.left)+'px';tip.style.top=(e.clientY-b.top)+'px';
+   tip.innerHTML=`<div class="row"><b>${r.dataset.h}:00</b><span class="pill ${r.dataset.sev}" style="padding:0 7px">${SEV_LABEL[r.dataset.sev]}</span></div><div class="row"><span class="muted">탐지</span><b>${r.dataset.v} 건</b></div>`;
+  } else tip.hidden=true;
+ };
+ wrap.onmouseleave=()=>tip.hidden=true;
+}
+
+function renderTactics(){
+ // 데모: 고정 분포 / 라이브: 탐지 attack_technique → 전술 매핑 집계
+ const data=DATA.tactics||[];
+ if(!data.length){$('#tactics').innerHTML=emptyState('활성 탐지 없음','탐지가 쌓이면 ATT&CK 전술별로 집계됩니다');return;}
+ const mx=Math.max(...data.map(d=>d[1]));
+ $('#tactics').innerHTML=`<div class="hbars">`+data.map((d,i)=>`<div class="hbar"><span class="fg2" title="${d[0]}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${d[0]}</span><span class="trk"><i style="width:${d[1]/mx*100}%;background:var(--series-${(i%4)+1})"></i></span><span class="v">${d[1]}</span></div>`).join('')+`</div>`;
+}
+
+function renderTopHosts(){
+ const top=[...DATA.hosts].sort((a,b)=>b.risk-a.risk).slice(0,5);
+ if(!top.length){$('#top-hosts').innerHTML=emptyState('등록된 호스트 없음','센서가 /v1/enroll 로 등록되면 표시됩니다');return;}
+ $('#top-hosts').innerHTML=`<div class="rank">`+top.map(h=>{
+  const rc=riskClass(h.risk);
+  const tc=DATA.threats.filter(t=>t.host===h.id&&t.status!=='closed').length;
+  return `<button class="rank-row" data-host="${h.id}"><span class="score c-${rc}">${h.risk}</span><span><div style="display:flex;justify-content:space-between;gap:8px"><b>${h.id}</b><span class="muted small mono">${h.ip}</span></div><div class="bar"><i style="width:${h.risk}%;background:${SEV_COLOR[rc]}"></i></div></span><span class="pill neutral" style="font-size:11px">위협 ${tc}</span></button>`;
+ }).join('')+`</div>`;
+ $$('#top-hosts .rank-row').forEach(b=>b.onclick=()=>{const t=DATA.threats.find(t=>t.host===b.dataset.host);if(t)openThreat(t.id);else{go('hosts');}});
+}
+
+function renderFeed(){
+ const feed=DATA.threats.filter(t=>t.status!=='closed').slice(0,7);
+ if(!feed.length){$('#feed').innerHTML=emptyState('활성 위협 없음','탐지 룰(PAW-R-*)에 매칭된 위협이 없습니다');return;}
+ $('#feed').innerHTML=`<div class="feed">`+feed.map(t=>`<button class="feed-row" data-id="${t.id}"><span class="sevbar ${t.sev}"></span><span class="t">${t.time}</span><span class="body"><div class="ttl">${esc(t.title)}</div><div class="meta"><span class="mono">${t.host}</span><span>${t.source==='server'?'서버 상관':'호스트'}</span><span>신뢰도 ${t.conf}</span></div></span></button>`).join('')+`</div>`;
+ $$('#feed .feed-row').forEach(b=>b.onclick=()=>openThreat(b.dataset.id));
+}
+
+function renderSensorHealth(){
+ // DATA.sensorHealth = {on,deg,off,versions:[[label,count]]} (데모: 48대 서사 / 라이브: hosts 에서 집계)
+ const sh=DATA.sensorHealth||{on:0,deg:0,off:0,versions:[]};
+ const tot=sh.on+sh.deg+sh.off;
+ if(!tot){$('#sensor-health').innerHTML=emptyState('센서 없음','하트비트를 보내는 센서가 없습니다');return;}
+ const seg=[['on',sh.on,'var(--good)'],['deg',sh.deg,'var(--med)'],['off',sh.off,'var(--muted)']].filter(s=>s[1]>0);
+ $('#sensor-health').innerHTML=`
+  <div style="display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px;margin-bottom:12px">
+   ${seg.map(s=>`<span style="flex:${s[1]};background:${s[2]}"></span>`).join('')}
+  </div>
+  <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px">
+   <span><span class="dot on"></span>온라인 <b class="num">${sh.on}</b></span>
+   <span><span class="dot deg"></span>저하 <b class="num">${sh.deg}</b></span>
+   <span><span class="dot off"></span>오프라인 <b class="num">${sh.off}</b></span>
+  </div>
+  <div class="muted small" style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px">버전 분포${sh.versions.length?sh.versions.map(v=>` · ${esc(v[0])} <b>${v[1]}</b>`).join(''):' · <b>—</b>'}</div>`;
+}
+
+/* 미니 지형도 (대시보드) */
+function renderMiniMap(){
+ if(!DATA.hosts.length){$('#mini-map').innerHTML=emptyState('호스트 없음','등록된 센서가 없어 지형도를 그릴 수 없습니다');return;}
+ $('#mini-map').innerHTML=buildMap({compact:true,step:DATA.hops.length});
+}
+
+/* 위험도 → heat 색 (연속 보간: 초록→노랑→주황→빨강) */
+function riskHeatColor(r){
+ const stops=[[0,[12,163,12]],[40,[250,178,25]],[70,[236,131,90]],[100,[208,59,59]]];
+ r=Math.max(0,Math.min(100,r));
+ for(let i=1;i<stops.length;i++){if(r<=stops[i][0]){const a=stops[i-1],b=stops[i],t=(r-a[0])/(b[0]-a[0]);const c=a[1].map((v,k)=>Math.round(v+(b[1][k]-v)*t));return `rgb(${c[0]},${c[1]},${c[2]})`;}}
+ return 'rgb(208,59,59)';
+}
+
+/* 호스트 위험도 히트맵 (데모: 실제 12 + 합성 36 저위험 / 라이브: 등록 호스트만) */
+function renderHeatmap(){
+ const cells=[...DATA.hosts.map(h=>({id:h.id,risk:h.risk,real:true})),...(DATA.heatExtra||[])].sort((a,b)=>b.risk-a.risk);
+ if(!cells.length){$('#risk-heatmap').innerHTML=emptyState('호스트 없음','센서가 등록되면 위험 점수 heat 로 표시됩니다');return;}
+ $('#risk-heatmap').innerHTML=`<div class="hm">`+cells.map(c=>{
+  const act=c.real&&DATA.threats.some(t=>t.host===c.id&&t.status!=='closed');
+  return `<div class="hm-cell ${act?'click':''}" style="background:${riskHeatColor(c.risk)}${act?';box-shadow:inset 0 0 0 2px rgba(255,255,255,.92)':''}" ${act?`data-host="${c.id}"`:''} title="${c.id} · 위험 ${c.risk}${act?' · 활성 위협':''}"><b>${c.risk}</b><span>${c.id}</span></div>`;
+ }).join('')+`</div><div class="hm-legend"><span>안전</span><span class="hm-scale"></span><span>위험</span><span style="margin-left:auto">흰 테두리 = 활성 위협</span></div>`;
+ $$('#risk-heatmap .hm-cell.click').forEach(c=>c.onclick=()=>{const t=DATA.threats.find(t=>t.host===c.dataset.host&&t.status!=='closed');if(t)openThreat(t.id);});
+}
+
+/* ═══════════════ 지형도 (전체) ═══════════════ */
+let mapStep=DATA.hops.length, mapMode='2d', mapRot=35;
+function hostById(id){return DATA.hosts.find(h=>h.id===id);}
+function buildMap({compact=false,step=DATA.hops.length}={}){
+ const VW=955,VH=560;
+ let s='';
+ DATA.subnets.forEach(n=>{s+=`<rect class="subnet" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="14"/><text class="subnet-lb" x="${n.x+16}" y="${n.y+24}">${n.name}</text><text class="subnet-ip" x="${n.x+16}" y="${n.y+40}">${n.cidr}</text>`;});
+ // 엣지
+ DATA.hops.forEach((hop,i)=>{
+  const a=hostById(hop.from),b=hostById(hop.to);
+  const mx=(a.x+b.x)/2+(hop.bend||0), my=(a.y+b.y)/2+(hop.bend?0:-30);
+  const d=`M${a.x} ${a.y} Q${mx} ${my} ${b.x} ${b.y}`;
+  const future=(i+1)>step;
+  const cur=(i+1)===step && !compact;
+  const cls=['edge',hop.blocked?'blocked':'',future?'future':'',cur?'cur':''].join(' ');
+  const mk=hop.blocked?'arrow-b':'arrow';
+  s+=`<path class="${cls}" d="${d}" marker-end="url(#${future?'arrow-f':mk})" data-hop="${hop.n}"/>`;
+  if(!compact) s+=`<path class="edge-hit" d="${d}" data-hop="${hop.n}"/>`;
+  // 라벨
+  const lbw=hop.short.length*8+30;
+  s+=`<g class="elb ${hop.blocked?'blocked':''} ${future?'future':''}" data-hop="${hop.n}"><rect x="${(mx-lbw/2).toFixed(0)}" y="${(my-11).toFixed(0)}" width="${lbw}" height="22" rx="6"/><circle class="n ${hop.blocked?'blocked':''}" cx="${(mx-lbw/2+12).toFixed(0)}" cy="${my}" r="8"/><text class="ntext" x="${(mx-lbw/2+12).toFixed(0)}" y="${(my+3).toFixed(0)}">${hop.n}</text><text x="${(mx+8).toFixed(0)}" y="${(my+4).toFixed(0)}">${hop.short}</text></g>`;
+ });
+ // 호스트
+ DATA.hosts.forEach(h=>{
+  const rc=riskClass(h.risk);
+  const cls=['host','r-'+rc,h.sensor==='off'?'off':'',h.iso?'iso':'',h.pz?'pz':''].join(' ');
+  s+=`<g class="${cls}" data-host="${h.id}" transform="translate(${h.x},${h.y})">
+   ${h.pz?'<circle class="pz" r="26"/>':''}
+   ${h.iso?'<circle class="ring" r="24"/>':''}
+   <circle class="c" r="19"/>
+   <text class="g" text-anchor="middle" y="4">${h.id.replace(/-.*/,'').slice(0,4)}</text>
+   <text class="lb" y="36">${h.id}</text>
+   <text class="ip" y="50">${h.ip}</text>
+  </g>`;
+ });
+ const defs=`<defs>
+   <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--crit)"/></marker>
+   <marker id="arrow-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7a5af5"/></marker>
+   <marker id="arrow-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--crit)" opacity=".2"/></marker>
+ </defs>`;
+ return `<div class="map-wrap"><svg class="map ${compact?'compact':''}" viewBox="0 0 ${VW} ${VH}" role="img" aria-label="측면 이동 지형도">${defs}${s}</svg></div>`;
+}
+
+/* ── 3D 아이소메트릭 지형도 (라이브러리 없이 SVG 투영) ── */
+const MAP_DEFS=`<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--crit)"/></marker>
+<marker id="arrow-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7a5af5"/></marker>
+<marker id="arrow-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--crit)" opacity=".2"/></marker>
+</defs>`;
+function proj3d(x,y,z,rot){
+ const cx=478,cy=290,r=rot*Math.PI/180;
+ const dx=x-cx,dy=y-cy;
+ const rx=dx*Math.cos(r)-dy*Math.sin(r), ry=dx*Math.sin(r)+dy*Math.cos(r);
+ return {x:490+(rx-ry)*0.70, y:250+(rx+ry)*0.42-z, depth:rx+ry};
+}
+function buildMap3D({step=DATA.hops.length}={}){
+ const VW=980,VH=600,P=(x,y,z)=>proj3d(x,y,z,mapRot);
+ let floor='',heat='',edges='',nodes='';
+ DATA.subnets.forEach(n=>{
+  const c=[[n.x,n.y],[n.x+n.w,n.y],[n.x+n.w,n.y+n.h],[n.x,n.y+n.h]].map(p=>P(p[0],p[1],0));
+  floor+=`<polygon class="map3d-floor" points="${c.map(p=>p.x.toFixed(1)+','+p.y.toFixed(1)).join(' ')}"/>`;
+  const lb=P(n.x+16,n.y+30,0);
+  floor+=`<text class="subnet-lb" x="${lb.x.toFixed(1)}" y="${lb.y.toFixed(1)}">${n.name} · ${n.cidr}</text>`;
+ });
+ DATA.hosts.forEach(h=>{const p=P(h.x,h.y,0);heat+=`<ellipse cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" rx="40" ry="19" fill="${riskHeatColor(h.risk)}" opacity="0.30"/>`;});
+ DATA.hops.forEach((hop,i)=>{
+  const a=hostById(hop.from),b=hostById(hop.to);
+  const za=a.risk/100*150+28,zb=b.risk/100*150+28,pa=P(a.x,a.y,za),pb=P(b.x,b.y,zb);
+  const future=(i+1)>step,cur=(i+1)===step,col=hop.blocked?'#7a5af5':'var(--crit)';
+  const mx=(pa.x+pb.x)/2,my=(pa.y+pb.y)/2-30;
+  const d=`M${pa.x.toFixed(1)} ${pa.y.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${pb.x.toFixed(1)} ${pb.y.toFixed(1)}`;
+  edges+=`<path class="edge map3d-edge ${future?'future':''} ${hop.blocked?'blocked':''} ${cur?'cur':''}" d="${d}" style="stroke:${col}" marker-end="url(#${future?'arrow-f':hop.blocked?'arrow-b':'arrow'})"/>`;
+  edges+=`<path class="edge-hit" d="${d}" data-hop="${hop.n}"/>`;
+  const lp=P((a.x+b.x)/2,(a.y+b.y)/2,(za+zb)/2+16);
+  edges+=`<g class="elb ${hop.blocked?'blocked':''} ${future?'future':''}" data-hop="${hop.n}"><circle class="n ${hop.blocked?'blocked':''}" cx="${lp.x.toFixed(1)}" cy="${lp.y.toFixed(1)}" r="8"/><text class="ntext" x="${lp.x.toFixed(1)}" y="${(lp.y+3).toFixed(1)}">${hop.n}</text></g>`;
+ });
+ [...DATA.hosts].map(h=>({h,b:proj3d(h.x,h.y,0,mapRot)})).sort((p,q)=>p.b.depth-q.b.depth).forEach(({h,b})=>{
+  const zTop=h.risk/100*150+28,top=P(h.x,h.y,zTop),col=riskHeatColor(h.risk),rc=riskClass(h.risk);
+  nodes+=`<g class="host r-${rc} ${h.sensor==='off'?'off':''} ${h.iso?'iso':''} ${h.pz?'pz':''}" data-host="${h.id}">
+   <line class="map3d-stem" x1="${b.x.toFixed(1)}" y1="${b.y.toFixed(1)}" x2="${top.x.toFixed(1)}" y2="${top.y.toFixed(1)}" style="stroke:${col}"/>
+   ${h.iso?`<circle class="ring" cx="${top.x.toFixed(1)}" cy="${top.y.toFixed(1)}" r="21"/>`:''}
+   <circle class="c" cx="${top.x.toFixed(1)}" cy="${top.y.toFixed(1)}" r="15" style="fill:${col};stroke:${col}"/>
+   <text class="g" x="${top.x.toFixed(1)}" y="${(top.y+4).toFixed(1)}" text-anchor="middle" style="fill:#fff">${h.risk}</text>
+   <text class="lb" x="${top.x.toFixed(1)}" y="${(top.y-21).toFixed(1)}">${h.id}</text>
+  </g>`;
+ });
+ return `<div class="map-wrap"><svg class="map" viewBox="0 0 ${VW} ${VH}" role="img" aria-label="3D 측면 이동 지형도">${MAP_DEFS}${floor}${heat}${edges}${nodes}</svg></div>`;
+}
+function currentMapSvg(){return (mapMode==='3d'?buildMap3D:buildMap)({step:mapStep}).replace(/^<div class="map-wrap">|<\/div>$/g,'');}
+function renderNetwork(){
+ if(!DATA.hosts.length){
+  $('#map-wrap').outerHTML=`<div class="map-wrap rel" id="map-wrap" style="padding:12px">${emptyState('호스트 없음','센서가 등록되면 호스트가 지형도에 배치됩니다')}</div>`;
+ } else {
+  $('#map-wrap').outerHTML=`<div class="map-wrap rel" id="map-wrap">${currentMapSvg()}</div>`;
+  wireMap();
+ }
+ renderPlaybar();
+ renderHops();
+}
+function updateMapSvg(){const w=$('#map-wrap');if(w){w.innerHTML=currentMapSvg();wireMap();}}
+function renderPlaybar(){
+ const pb=$('#playbar');
+ const hasHops=DATA.hops.length>0;
+ // 확산 단계 재생은 홉 데이터가 있을 때만(라이브는 서버 상관 탐지 API 가 없어 2D/3D 전환만 제공)
+ pb.innerHTML=`<div class="map-mode"><button data-mode="2d" class="${mapMode==='2d'?'on':''}">2D</button><button data-mode="3d" class="${mapMode==='3d'?'on':''}">3D</button></div>`+
+  (mapMode==='3d'?`<input type="range" id="map-rot" class="rot" min="0" max="360" value="${mapRot}" aria-label="지형도 회전">`:'')+
+  (hasHops?`<button class="btn sm ghost" id="pb-play"><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>재생</button>
+  <button class="btn sm ghost" id="pb-reset">처음</button>
+  <div class="steps">${DATA.hops.map(h=>`<button class="stp ${h.blocked?'blocked':''} ${h.n<=mapStep?'on':''}" data-step="${h.n}">${h.n}</button>`).join('')}</div>`:'');
+ $$('#playbar .map-mode button').forEach(b=>b.onclick=()=>{mapMode=b.dataset.mode;renderNetwork();});
+ const rotEl=$('#map-rot');if(rotEl)rotEl.oninput=()=>{mapRot=+rotEl.value;updateMapSvg();};
+ const play=$('#pb-play');if(play)play.onclick=playMap;
+ const reset=$('#pb-reset');if(reset)reset.onclick=()=>{mapStep=0;renderNetwork();};
+ $$('#playbar .stp').forEach(b=>b.onclick=()=>{mapStep=+b.dataset.step;renderNetwork();selectHop(+b.dataset.step);});
+}
+let playTimer=null;
+function playMap(){
+ if(playTimer){clearInterval(playTimer);playTimer=null;}
+ mapStep=0;renderNetwork();
+ playTimer=setInterval(()=>{
+  mapStep++; renderNetwork(); selectHop(mapStep);
+  if(mapStep>=DATA.hops.length){clearInterval(playTimer);playTimer=null;}
+ },1100);
+}
+function renderHops(){
+ const hp=$('#hop-pill');
+ if(!DATA.hops.length){
+  if(hp){hp.className='pill neutral';hp.textContent='없음';}
+  $('#hop-list').innerHTML=emptyState('라이브 데이터 없음','측면 이동 상관 탐지(서버 상관 룰)는 아직 API 로 제공되지 않습니다');
+  return;
+ }
+ if(hp){hp.className='pill crit';hp.textContent='Critical';}
+ $('#hop-list').innerHTML=DATA.hops.map(h=>`<button class="hop ${h.blocked?'blocked':''} ${h.n===mapStep?'on':''}" data-hop="${h.n}" data-threat="${h.threat}">
+   <span class="n">${h.n}</span>
+   <span><div class="path">${h.from} <b>→</b> ${h.to}</div><div class="meta"><span>${h.tech}</span><span class="mono">${h.acct}</span><span class="mono">${h.t}</span></div></span>
+  </button>`).join('');
+ $$('#hop-list .hop').forEach(b=>b.onclick=()=>{mapStep=+b.dataset.hop;renderNetwork();selectHop(mapStep);openThreat(b.dataset.threat);});
+}
+function selectHop(n){/* 시각 강조는 renderNetwork 가 처리 */}
+function wireMap(){
+ $$('#map-wrap .host').forEach(g=>g.onclick=()=>showMapHost(g.dataset.host));
+ $$('#map-wrap .edge-hit, #map-wrap .elb').forEach(e=>e.onclick=()=>{const h=DATA.hops.find(x=>x.n==e.dataset.hop);if(h)openThreat(h.threat);});
+}
+function showMapHost(id){
+ const h=hostById(id); if(!h)return;
+ const rc=riskClass(h.risk);
+ const rel=DATA.threats.filter(t=>t.host===id);
+ $('#map-host-detail').innerHTML=`
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+   <div><b style="font-size:15px">${h.id}</b><div class="muted mono small">${h.ip} · ${h.os}</div></div>
+   <span class="num c-${rc}" style="font-size:26px">${h.risk}</span>
+  </div>
+  <dl class="kv" style="margin:12px 0">
+   <dt>사용자</dt><dd class="mono">${h.user}</dd>
+   <dt>센서</dt><dd>${h.sensor==='on'?'<span class="dot on"></span>온라인':h.sensor==='deg'?'<span class="dot deg"></span>저하':'<span class="dot off"></span>오프라인'} · ${h.ver?'v'+h.ver:'버전 미상'}</dd>
+   <dt>격리</dt><dd>${h.iso?'<span class="pill" style="background:rgba(122,90,245,.16);color:#9a85f5">격리됨</span>':'<span class="muted">아니오</span>'}</dd>
+   ${h.pz?'<dt>판정</dt><dd class="c-crit">Patient Zero (최초 감염)</dd>':''}
+  </dl>
+  <div class="muted small" style="margin-bottom:6px">관련 위협 ${rel.length}</div>
+  ${rel.map(t=>`<button class="feed-row" data-id="${t.id}" style="padding:7px"><span class="sevbar ${t.sev}"></span><span class="body"><div class="ttl" style="font-size:12.5px">${esc(t.title)}</div><div class="meta">${t.id} · ${STATUS_LABEL[t.status]}</div></span></button>`).join('')||'<div class="muted small">관련 위협 없음</div>'}
+  <div class="toolbar" style="margin-top:12px">
+   ${h.iso?`<button class="btn sm" data-iso-off="${h.id}"><svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4"/></svg>격리 해제</button>`:`<button class="btn sm danger" data-iso="${h.id}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5 5l14 14"/></svg>호스트 격리</button>`}
+   <button class="btn sm" data-block-host="${h.id}">네트워크 차단</button>
+  </div>`;
+ $$('#map-host-detail .feed-row').forEach(b=>b.onclick=()=>openThreat(b.dataset.id));
+ const ib=$(`#map-host-detail [data-iso]`); if(ib)ib.onclick=()=>confirmAction({type:'isolate',title:'호스트 격리',target:h.id+' (Pawprint 서버 통신만 허용)',why:'측면 이동 차단',risk:'중간'},null,()=>setIsolation(h,true,()=>{renderNetwork();showMapHost(id);}));
+ const ob=$(`#map-host-detail [data-iso-off]`); if(ob)ob.onclick=()=>setIsolation(h,false,()=>{renderNetwork();showMapHost(id);});
+ const bb=$(`#map-host-detail [data-block-host]`); if(bb)bb.onclick=()=>confirmAction({type:'block',title:'네트워크 차단',target:h.id,why:'해당 호스트의 비정상 통신 차단',risk:'낮음'},null,()=>{if(isLive())toast('라이브: 호스트 단위 네트워크 차단은 대상 IP 가 필요해 아직 지원하지 않습니다');});
+}
+
+/* 격리/해제: 데모는 로컬 상태만, 라이브는 POST /api/commands(ISOLATE_HOST/UNISOLATE_HOST) 후 재조회 */
+function setIsolation(h,on,after){
+ if(!isLive()){
+  h.iso=on; toast(h.id+(on?' 격리 완료':' 격리를 해제했습니다'),'good'); after&&after(); return;
+ }
+ postCommand({host_id:h.id,type:on?'ISOLATE_HOST':'UNISOLATE_HOST'})
+  .then(()=>{h.iso=on;toast(h.id+(on?' 격리 명령을 전송했습니다':' 격리 해제 명령을 전송했습니다'),'good');after&&after();refreshLive();})
+  .catch(err=>toast('명령 전송 실패: '+err.message,'crit'));
+}
+
+/* ═══════════════ 위협 목록 / 상세 ═══════════════ */
+let sevFilter='all';
+function renderThreatList(){
+ const status=$('#status-filter').value, src=$('#source-filter').value;
+ let list=DATA.threats.filter(t=>(sevFilter==='all'||t.sev===sevFilter)&&(status==='all'||t.status===status)&&(src==='all'||t.source===src));
+ const order={crit:0,high:1,med:2,low:3};
+ list.sort((a,b)=>order[a.sev]-order[b.sev]);
+ $('#threat-count').textContent=`${list.length} 건`;
+ const tb=$('#threat-table tbody');
+ tb.innerHTML=list.map(t=>`<tr class="row" data-id="${t.id}">
+   <td>${pill(t.sev)}</td>
+   <td class="wrap"><div style="font-weight:500">${esc(t.title)}</div><div class="muted small mono">${t.id} · 신뢰도 ${t.conf}</div></td>
+   <td class="mono">${t.host}</td>
+   <td class="wrap"><div class="small">${esc(t.tactic||'—')}</div><div class="muted small mono">${t.tech.length?esc(t.tech[0].split(' ')[0]):'—'}${t.tech.length>1?' +'+(t.tech.length-1):''}</div></td>
+   <td><span class="pill ${t.source==='server'?'accent':'neutral'}" style="font-size:11px">${t.source==='server'?'서버 상관':'호스트'}</span></td>
+   <td><span class="pill ${t.status==='closed'?'good':'neutral'}" style="font-size:11px">${STATUS_LABEL[t.status]}</span></td>
+   <td class="mono">${t.time}<div class="muted small">${t.ago}</div></td>
+ </tr>`).join('')||`<tr><td colspan="7" style="padding:12px">${DATA.threats.length?'<div class="empty">조건에 맞는 위협이 없습니다</div>':emptyState('위협 없음','탐지 룰(PAW-R-*)에 매칭된 위협이 아직 없습니다')}</td></tr>`;
+ $$('#threat-table tr.row').forEach(r=>r.onclick=()=>openThreat(r.dataset.id));
+}
+
+let openThreatId=null;
+/* quiet=true: 라이브 갱신으로 같은 위협을 다시 그릴 때(뷰 전환/스크롤 이동 없음) */
+function openThreat(id,quiet){
+ const t=DATA.threats.find(x=>x.id===id); if(!t)return;
+ openThreatId=id;
+ if(!quiet)go('threats');
+ $('#threat-list-pane').hidden=true;
+ const p=$('#threat-detail-pane'); p.hidden=false;
+ $('#view-crumb').textContent=`조사 · ${t.id} · ${t.host}`;
+ p.innerHTML=`
+  <button class="btn ghost sm" id="back-list" style="margin-bottom:12px"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>탐지 목록</button>
+  <div class="card"><div class="card-b">
+   <div class="threat-head">
+    <div style="min-width:0">
+     <div class="muted small" style="letter-spacing:.08em;text-transform:uppercase;margin-bottom:5px">조사 워크스페이스 · Investigation</div>
+     <div class="tags">${pill(t.sev)}<span class="pill ${t.source==='server'?'accent':'neutral'}">${t.source==='server'?'서버 상관 탐지':'호스트 탐지'}</span><span class="pill neutral">${STATUS_LABEL[t.status]}</span><span class="muted mono small">${t.id}</span></div>
+     <h2>${esc(t.title)}</h2>
+     <div class="muted small">${esc(t.tactic||'—')} · ${esc(t.host)} · ${esc(t.user||'—')} · ${t.time} (${t.ago})</div>
+    </div>
+    <div class="actions">
+     <button class="btn" id="btn-investigate" ${isLive()?'disabled title="라이브: 위협 상태 변경 API 가 아직 없습니다"':''}><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg>조사 착수 (Triage)</button>
+     <button class="btn primary" id="btn-approve-all"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg>전체 승인 (Respond)</button>
+    </div>
+   </div>
+   <div style="display:flex;gap:20px;flex-wrap:wrap;margin-top:14px">
+    <div style="flex:1;min-width:240px"><div class="muted small" style="margin-bottom:4px">요약</div><div style="font-size:13px;line-height:1.65">${esc(t.summary)}</div></div>
+    <div style="width:220px"><div class="muted small" style="margin-bottom:4px">신뢰도 ${t.conf}%</div><div class="conf"><i style="width:${t.conf}%"></i></div>
+     <div class="muted small" style="margin:10px 0 4px">ATT&CK 기법</div>${t.tech.length?t.tech.map(x=>`<div class="mono small">${esc(x)}</div>`).join(''):'<div class="muted small">—</div>'}</div>
+   </div>
+  </div></div>
+  <div class="detail-grid" style="margin-top:14px">
+   <div class="stack">
+    <div class="card"><div class="card-h"><h3>프로세스 트리 (Process Tree) · 행위 그래프</h3><div class="tree-toolbar"><div class="seg live-only" id="tree-mode"><button type="button" data-tm="2d">2D 타임라인</button><button type="button" data-tm="3d">3D</button></div><span class="hint">노드를 클릭해 상세·대응</span></div></div>
+     <div class="card-b"><div id="tree-host"></div><div class="tree-legend"><span><i style="background:var(--series-1)">P</i>프로세스</span><span><i style="background:var(--series-3)">F</i>파일</span><span><i style="background:var(--series-2)">N</i>네트워크</span><span><i style="background:var(--med)">R</i>레지스트리</span><span><i style="background:var(--crit)">H</i>핸들</span></div><div id="node-detail"></div></div>
+    </div>
+    <div class="card"><div class="card-h"><h3>타임라인 (Timeline)</h3><span class="hint">${t.timeline.length} 이벤트</span></div>
+     <div class="card-b">${t.timeline.length?`<div class="tl">${t.timeline.map(([tm,sev,txt])=>`<div class="tl-row ${sev}"><span class="t">${tm}</span><span class="x">${txt}</span></div>`).join('')}</div>`:emptyState('타임라인 없음','이 위협에 연결된 탐지 레코드가 없습니다')}</div>
+    </div>
+   </div>
+   <div class="stack">
+    <div class="card"><div class="card-h"><h3>봉쇄 및 조치 (Containment &amp; Remediation)</h3><span class="hint">승인 시 에이전트로 전송</span></div>
+     <div class="card-b"><div class="acts" id="acts"></div></div>
+    </div>
+    <div class="card"><div class="card-h"><h3>지표 (Indicators / IOC)</h3></div>
+     <div class="card-b">${t.iocs.length?`<div class="ioc">${t.iocs.map(io=>`<div class="ioc-row"><span class="k">${esc(io.k)}</span><span class="v" title="${esc(io.v)}">${esc(io.v)}</span><button class="btn sm ghost" data-hunt="${esc(io.v)}" title="전체 호스트에서 검색"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg></button></div>`).join('')}</div>`:emptyState('지표 없음','추출된 IOC 가 없습니다')}</div>
+    </div>
+   </div>
+  </div>`;
+ $('#back-list').onclick=()=>{p.hidden=true;$('#threat-list-pane').hidden=false;$('#view-crumb').textContent='탐지 · '+DATA.threats.length+' 건';};
+ renderTree(t);
+ // 2D/3D 전환(라이브 전용): 캐시된 계보를 다시 그린다(전환 시 애니메이션 재생)
+ $$('#tree-mode button').forEach(b=>{
+  b.classList.toggle('on',b.dataset.tm===TREE_MODE);
+  b.onclick=()=>{if(TREE_MODE===b.dataset.tm)return;TREE_MODE=b.dataset.tm;$$('#tree-mode button').forEach(x=>x.classList.toggle('on',x===b));if(t.tree&&t.tree.length)renderLiveTree(t,true);};
+ });
+ renderActions(t);
+ $('#btn-investigate').onclick=()=>{if(isLive())return;t.status='investigating';toast(t.id+' 상태를 조사중으로 변경했습니다');openThreat(id);};
+ $('#btn-approve-all').onclick=()=>approveAll(t);
+ $$('#threat-detail-pane [data-hunt]').forEach(b=>b.onclick=()=>{go('hunt');$('#query').value='search where indicator == "'+b.dataset.hunt+'"';runQuery(b.dataset.hunt);});
+}
+
+/* 프로세스 트리 레이아웃 (수평 tidy tree) */
+function renderTree(t){
+ if(isLive()){loadLiveTree(t);return;}
+ const nodes=t.tree||[], byId={}; nodes.forEach(n=>byId[n.id]=n);
+ if(!nodes.length){
+  $('#tree-host').innerHTML=emptyState('프로세스 트리 데이터 없음','이 위협에 연결된 프로세스 계보가 없습니다');
+  $('#node-detail').innerHTML='';
+  return;
+ }
+ const children={}; const roots=[];
+ nodes.forEach(n=>{const p=(n.parent||'').trim(); if(p&&byId[p]){(children[p]=children[p]||[]).push(n.id);}else roots.push(n.id);});
+ const NW=186,NH=46,XG=52,YG=16;
+ const pos={}; let leaf=0;
+ function layout(id,depth){
+  const ch=children[id]||[];
+  const x=depth*(NW+XG)+10;
+  if(!ch.length){const y=leaf*(NH+YG)+10; pos[id]={x,y}; leaf++; return y;}
+  const ys=ch.map(c=>layout(c,depth+1));
+  const y=(Math.min(...ys)+Math.max(...ys))/2; pos[id]={x,y}; return y;
+ }
+ roots.forEach(r=>layout(r,0));
+ const maxX=Math.max(...Object.values(pos).map(p=>p.x))+NW+20;
+ const maxY=Math.max(...Object.values(pos).map(p=>p.y))+NH+20;
+ const typeColor={process:'var(--series-1)',file:'var(--series-3)',net:'var(--series-2)',reg:'var(--med)',handle:'var(--crit)'};
+ const typeIc={process:'P',file:'F',net:'N',reg:'R',handle:'H'};
+ let edges='',boxes='';
+ nodes.forEach(n=>{
+  const p=(n.parent||'').trim();
+  if(p&&pos[p]){
+   const a=pos[p],b=pos[n.id];
+   const x1=a.x+NW,y1=a.y+NH/2,x2=b.x,y2=b.y+NH/2,mx=(x1+x2)/2;
+   edges+=`<path class="te ${n.flag==='flag'?'flag':''}" d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}"/>`;
+  }
+ });
+ nodes.forEach(n=>{
+  const p=pos[n.id];
+  const cls=n.flag==='flag'?'flag':n.flag==='warn'?'warn':'';
+  boxes+=`<g class="tn ${cls}" data-id="${n.id}" transform="translate(${p.x},${p.y})">
+   <rect class="box" width="${NW}" height="${NH}" rx="9"/>
+   <circle cx="19" cy="23" r="12" fill="${typeColor[n.type]}"/><text class="ic" x="19" y="27" text-anchor="middle">${typeIc[n.type]}</text>
+   <text class="lb" x="38" y="20">${esc(n.label).slice(0,20)}</text>
+   <text class="sb" x="38" y="35">${esc(n.sub||'').slice(0,22)}</text>
+   ${n.flag==='flag'?`<text class="badge" x="${NW-8}" y="15" text-anchor="end">● 악성</text>`:''}
+  </g>`;
+ });
+ $('#tree-host').innerHTML=`<div class="tree-wrap"><svg class="tree" viewBox="0 0 ${Math.max(maxX,420)} ${Math.max(maxY,120)}" style="min-width:${Math.max(maxX,420)}px;height:${Math.max(maxY,120)}px">${edges}${boxes}</svg></div>`;
+ $$('#tree-host .tn').forEach(g=>g.onclick=()=>{$$('#tree-host .tn').forEach(x=>x.classList.remove('sel'));g.classList.add('sel');showNode(byId[g.dataset.id]);});
+ // 기본: 첫 flag 노드 선택
+ const first=nodes.find(n=>n.flag==='flag')||nodes[0];
+ if(first){const g=$(`#tree-host .tn[data-id="${first.id}"]`);if(g)g.classList.add('sel');showNode(first);}
+}
+function showNode(n,t){
+ const d=n.detail||{};
+ const rows=Object.entries({
+  '명령줄':d.cmd,'디코딩':d.decoded,'경로':d.path,'서명':d.sig,'해시':d.hash,'사용자':d.user,
+  '대상':d.dst||d.target,'출발':d.src,'접근':d.access,'레지스트리 키':d.key,'값':d.value,
+  '크기':d.size,'위치':d.geo,'위협 인텔':d.ti,'패턴':d.pattern,'전송량':d.bytes,'계정':d.acct
+ }).filter(([k,v])=>v);
+ // 라이브 프로세스 노드: 클릭 즉시 대응(종료/격리) 버튼
+ const canAct=!!(t&&isLive()&&n.type==='process'&&n.guid);
+ $('#node-detail').innerHTML=`<div class="node-detail">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><b>${esc(n.label)}</b>${n.flag==='flag'?'<span class="pill crit" style="font-size:11px">악성 판정</span>':n.flag==='warn'?'<span class="pill med" style="font-size:11px">주의</span>':''}</div>
+  <dl class="kv">${rows.map(([k,v])=>`<dt>${k}</dt><dd class="mono">${esc(v)}</dd>`).join('')}</dl>
+  ${d.note?`<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:12px;color:var(--fg-2)">${esc(d.note)}</div>`:''}
+  ${canAct?`<div class="tn-actions">
+   <button class="btn primary sm" id="nd-kill"><svg viewBox="0 0 24 24">${ACT_ICON.kill}</svg>프로세스 종료</button>
+   <button class="btn sm" id="nd-iso"><svg viewBox="0 0 24 24">${ACT_ICON.isolate}</svg>호스트 격리</button>
+  </div>`:''}
+ </div>`;
+ if(canAct){
+  $('#nd-kill').onclick=()=>confirmAction({type:'kill',title:'프로세스 종료 (KILL_PROCESS)',target:`${n.label} (PID ${n.pid}) · ${t.host}`,why:n.rules&&n.rules.length?'탐지 룰: '+n.rules.join(', '):'분석가 수동 지정',risk:'중간 · 프로세스 강제 종료'},t,()=>{
+   postCommand({host_id:t.host,type:'KILL_PROCESS',threat_id:t.id,args:{pid:String(n.pid||''),process_guid:n.guid||'',image_path:(n.detail&&n.detail.path)||''}})
+    .then(r=>{toast(`${n.label} 종료 명령을 센서 큐에 넣었습니다 · ${r.command_id||''}`,'good');refreshLive();})
+    .catch(e=>toast('명령 전송 실패: '+e.message,'crit'));
+  });
+  $('#nd-iso').onclick=()=>confirmAction({type:'isolate',title:'호스트 격리',target:`${t.host} (Pawprint 서버 통신만 허용)`,why:'악성 프로세스 발원 호스트의 확산 차단',risk:'중간 · 업무 중단'},t,()=>{
+   postCommand({host_id:t.host,type:'ISOLATE_HOST',threat_id:t.id})
+    .then(r=>{toast(`${t.host} 격리 명령을 센서 큐에 넣었습니다 · ${r.command_id||''}`,'good');refreshLive();})
+    .catch(e=>toast('명령 전송 실패: '+e.message,'crit'));
+  });
+ }
+}
+
+/* ── 라이브 프로세스 다이어그램: /api/process-tree → 시간순 2D / 3D 아이소메트릭 ── */
+let TREE_MODE='2d';
+const TREE_CACHE={}; // threat_id → {nodes, fetchedAt, animated}
+const baseName=p=>{p=String(p||'');const i=Math.max(p.lastIndexOf('\\'),p.lastIndexOf('/'));return i>=0?p.slice(i+1):p;};
+function mapLiveTree(raw){
+ return arr(raw).map(n=>({
+  id:n.guid,type:'process',guid:n.guid,pid:n.pid|0,ts:Date.parse(n.first_seen)||0,rules:arr(n.rules),
+  label:baseName(n.image_path)||('PID '+n.pid),
+  sub:'PID '+n.pid+(n.user?' · '+String(n.user).split('\\').pop():''),
+  parent:n.parent_guid||'',
+  flag:n.flagged?'flag':(n.tier==='alert'?'flag':(n.signature_status&&!['valid','catalog',''].includes(n.signature_status)&&!n.stub?'warn':'')),
+  detail:{cmd:n.command_line,path:n.image_path,sig:n.signature_status,user:n.user,
+   note:[n.stub?'생성 이벤트 미수신 — 부모 참조로 복원된 노드':'',n.rules&&n.rules.length?'탐지 룰: '+n.rules.join(', '):''].filter(Boolean).join(' · ')}
+ }));
+}
+async function loadLiveTree(t){
+ const guid=(t.guids||[])[0];
+ if(!guid||!t.host||t.host==='—'){
+  $('#tree-host').innerHTML=emptyState('프로세스 계보 없음','이 위협의 탐지에 process_guid 가 없어 트리를 조회할 수 없습니다');
+  $('#node-detail').innerHTML=''; return;
+ }
+ const c=TREE_CACHE[t.id];
+ if(c&&Date.now()-c.fetchedAt<30000){t.tree=c.nodes;renderLiveTree(t,!c.animated);c.animated=true;return;}
+ $('#tree-host').innerHTML='<div class="empty">프로세스 계보 조회 중…</div>';
+ try{
+  const r=await fetchJSON(`/api/process-tree?host_id=${encodeURIComponent(t.host)}&guid=${encodeURIComponent(guid)}`);
+  if(openThreatId!==t.id)return; // 조회 중 다른 위협으로 이동
+  const nodes=mapLiveTree(r.nodes);
+  if(!nodes.length){
+   $('#tree-host').innerHTML=emptyState('프로세스 계보 없음','서버가 이 프로세스의 생성 이벤트를 아직 보관하고 있지 않습니다 (서버 재시작 이후 수신분만 유지)');
+   $('#node-detail').innerHTML=''; return;
+  }
+  TREE_CACHE[t.id]={nodes,fetchedAt:Date.now(),animated:true};
+  t.tree=nodes; renderLiveTree(t,true);
+ }catch(e){
+  if(openThreatId!==t.id)return;
+  $('#tree-host').innerHTML=emptyState('프로세스 계보 조회 실패',esc(e&&e.message?e.message:String(e)));
+ }
+}
+function renderLiveTree(t,animate){
+ const nodes=(t.tree||[]).slice(); const byId={}; nodes.forEach(n=>byId[n.id]=n);
+ nodes.sort((a,b)=>(a.ts-b.ts)||(a.pid-b.pid));
+ nodes.forEach((n,i)=>n._ti=i);
+ nodes.forEach(n=>{let d=0,g=n,guard=0;while(g.parent&&byId[g.parent]&&guard++<48){g=byId[g.parent];d++;}n._ln=d;});
+ const svg=TREE_MODE==='3d'?liveTreeIso(nodes):liveTree2d(nodes);
+ $('#tree-host').innerHTML=`<div class="tree-wrap">${svg.replace('<svg class="tree','<svg class="tree '+(animate?'anim':''))}</div>`;
+ $$('#tree-host .tn').forEach(g=>g.onclick=()=>{$$('#tree-host .tn').forEach(x=>x.classList.remove('sel'));g.classList.add('sel');showNode(byId[g.dataset.id],t);});
+ const first=nodes.find(n=>n.flag==='flag')||nodes[nodes.length-1];
+ if(first){const g=$(`#tree-host .tn[data-id="${first.id}"]`);if(g)g.classList.add('sel');showNode(first,t);}
+}
+function liveNodeBox(n,NW,NH){
+ const cls=n.flag==='flag'?'flag':n.flag==='warn'?'warn':'';
+ return `<g class="tn ${cls}" data-id="${esc(n.id)}" style="animation-delay:${n._ti*70}ms">
+  ${n.flag==='flag'?`<circle class="halo" cx="19" cy="${NH/2}" r="14"/>`:''}
+  <rect class="box" width="${NW}" height="${NH}" rx="9"/>
+  <circle cx="19" cy="${NH/2}" r="12" fill="var(--series-1)"/><text class="ic" x="19" y="${NH/2+4}" text-anchor="middle">P</text>
+  <text class="lb" x="38" y="${NH/2-4}">${esc(n.label).slice(0,20)}</text>
+  <text class="sb" x="38" y="${NH/2+12}">${esc(n.sub||'').slice(0,22)}</text>
+  ${n.flag==='flag'?`<text class="badge" x="${NW-8}" y="13" text-anchor="end">● 악성</text>`:''}
+ </g>`;
+}
+/* 2D: x = 시간 순서(상단 시간축), y = 세대(lane) */
+function liveTree2d(nodes){
+ const NW=190,NH=48,XG=48,YG=30,AX=30;
+ const pos={}; nodes.forEach(n=>{pos[n.id]={x:n._ti*(NW+XG)+14,y:AX+n._ln*(NH+YG)+10};});
+ const W=Math.max(...nodes.map(n=>pos[n.id].x))+NW+24;
+ const H=AX+(Math.max(...nodes.map(n=>n._ln))+1)*(NH+YG)+14;
+ let axis='<g class="taxis">';
+ nodes.forEach(n=>{const p=pos[n.id];axis+=`<text x="${p.x+NW/2}" y="14" text-anchor="middle">${hms(new Date(n.ts))}</text><line x1="${p.x+NW/2}" y1="18" x2="${p.x+NW/2}" y2="${p.y}"/>`;});
+ axis+='</g>';
+ let edges='';
+ nodes.forEach(n=>{
+  if(!n.parent||!pos[n.parent])return;
+  const a=pos[n.parent],b=pos[n.id];
+  const x1=a.x+NW,y1=a.y+NH/2,x2=b.x,y2=b.y+NH/2,mx=(x1+x2)/2;
+  edges+=`<path class="te ${n.flag==='flag'?'flag':''}" style="animation-delay:${n._ti*70+150}ms" d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}"/>`;
+ });
+ let boxes='';
+ nodes.forEach(n=>{const p=pos[n.id];boxes+=liveNodeBox(n,NW,NH).replace('<g class="tn',`<g transform="translate(${p.x},${p.y})" class="tn`);});
+ return `<svg class="tree" viewBox="0 0 ${Math.max(W,420)} ${Math.max(H,140)}" style="min-width:${Math.max(W,420)}px;height:${Math.max(H,140)}px">${axis}${edges}${boxes}</svg>`;
+}
+/* 3D: 아이소메트릭 바닥면(시간축 × 세대축) 위에 카드가 서 있는 투영 */
+function liveTreeIso(nodes){
+ const NW=172,NH=44,S=215,T=130,CX=.866,CY=.5,SQ=.72;
+ const maxTi=Math.max(...nodes.map(n=>n._ti)),maxLn=Math.max(...nodes.map(n=>n._ln));
+ const P=(a,b)=>({x:(a*S-b*T)*CX,y:(a*S+b*T)*CY*SQ});
+ const all=[];for(let a=0;a<=maxTi;a++)for(let b=0;b<=maxLn;b++)all.push(P(a,b));
+ const minX=Math.min(...all.map(p=>p.x)),ox=20-minX+NW/2,oy=60;
+ const pos={};nodes.forEach(n=>{const p=P(n._ti,n._ln);pos[n.id]={x:p.x+ox,y:p.y+oy};});
+ const W=Math.max(...all.map(p=>p.x))-minX+NW+60;
+ const H=Math.max(...all.map(p=>p.y))+oy+40;
+ // 바닥 그리드(세대 lane 방향 선 + 시간 방향 선)
+ let floor='<g class="iso-floor">';
+ for(let b=0;b<=maxLn;b++){const p1=P(0,b),p2=P(maxTi,b);floor+=`<line x1="${p1.x+ox}" y1="${p1.y+oy}" x2="${p2.x+ox}" y2="${p2.y+oy}"/>`;}
+ for(let a=0;a<=maxTi;a++){const p1=P(a,0),p2=P(a,maxLn);floor+=`<line x1="${p1.x+ox}" y1="${p1.y+oy}" x2="${p2.x+ox}" y2="${p2.y+oy}"/>`;}
+ floor+='</g>';
+ let edges='';
+ nodes.forEach(n=>{
+  if(!n.parent||!pos[n.parent])return;
+  const a=pos[n.parent],b=pos[n.id],mx=(a.x+b.x)/2,my=(a.y+b.y)/2-26;
+  edges+=`<path class="te ${n.flag==='flag'?'flag':''}" style="animation-delay:${n._ti*70+150}ms" d="M${a.x} ${a.y} Q${mx} ${my} ${b.x} ${b.y}"/>`;
+ });
+ let boxes='';
+ nodes.sort((x,y)=>pos[x.id].y-pos[y.id].y).forEach(n=>{
+  const p=pos[n.id];
+  boxes+=`<g style="animation-delay:${n._ti*70}ms" class="tn-wrap"><ellipse class="iso-shadow" cx="${p.x}" cy="${p.y}" rx="46" ry="11"/>
+   <text class="iso-time" x="${p.x}" y="${p.y+24}" text-anchor="middle">${hms(new Date(n.ts))}</text>`+
+   liveNodeBox(n,NW,NH).replace('<g class="tn',`<g transform="translate(${p.x-NW/2},${p.y-NH-8})" class="tn`)+'</g>';
+ });
+ return `<svg class="tree" viewBox="0 0 ${Math.max(W,420)} ${Math.max(H,180)}" style="min-width:${Math.max(W,420)}px;height:${Math.max(H,180)}px">${floor}${edges}${boxes}</svg>`;
+}
+
+/* 권고 대응 + 승인 상태 */
+const ACT_ICON={kill:'<path d="M18 6L6 18M6 6l12 12"/>',collect:'<path d="M4 7h16v12H4z"/><path d="M4 7l3-3h6l3 3"/>',delete:'<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>',block:'<circle cx="12" cy="12" r="9"/><path d="M5 5l14 14"/>',isolate:'<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/>'};
+function renderActions(t){
+ if(!t.actions.length){$('#acts').innerHTML=emptyState('권고 조치 없음','이 위협에 대한 자동 권고가 없습니다');return;}
+ $('#acts').innerHTML=t.actions.map((a,i)=>`<div class="act ${a.done?'done':''}" data-i="${i}">
+   <span class="ico ${a.type}"><svg viewBox="0 0 24 24">${ACT_ICON[a.type]||''}</svg></span>
+   <div style="min-width:0"><div class="ttl">${a.title}</div><div class="tgt">${esc(a.target)}</div><div class="why">${esc(a.why)} · 위험 ${a.risk}</div></div>
+   <div class="st">${a.done?`<span class="state done"><span class="dot"></span>완료</span>`:`<button class="btn primary sm act-approve">승인</button><span class="muted small">대기</span>`}</div>
+ </div>`).join('');
+ $$('#acts .act-approve').forEach((b)=>{
+  const act=b.closest('.act'); const i=+act.dataset.i;
+  b.onclick=()=>confirmAction(t.actions[i],t,()=>runAction(act,t.actions[i],t));
+ });
+}
+function approveAll(t){
+ const pending=t.actions.filter(a=>!a.done);
+ if(!pending.length){toast('승인할 대응이 없습니다');return;}
+ confirmAction({title:'권고 대응 일괄 승인',target:`${pending.length}개 조치 · ${t.host}`,why:pending.map(a=>a.title).join(', '),risk:'혼합',bulk:true},t,()=>{
+  $$('#acts .act').forEach(act=>{const a=t.actions[+act.dataset.i]; if(!a.done)runAction(act,a,t,true);});
+  t.status='responding';
+ });
+}
+function runAction(actEl,a,t,silent){
+ const st=actEl.querySelector('.st');
+ st.innerHTML=`<span class="state sent"><span class="dot"></span>전송</span><span class="muted small">에이전트로</span>`;
+ // 라이브: 실제 POST /api/commands. 큐 적재 결과만 받고 이후 상태는 15초 갱신(/api/commands)으로 따라간다.
+ if(isLive()){
+  if(!a.cmd){st.innerHTML=`<span class="state failed"><span class="dot"></span>미지원</span>`;toast('라이브: 이 조치 유형은 아직 명령 API 가 없습니다');return;}
+  postCommand({host_id:t?t.host:'',type:a.cmd,threat_id:t?t.id:''})
+   .then(r=>{st.innerHTML=`<span class="state queued"><span class="dot"></span>대기열</span><span class="muted small mono">${esc(r.command_id||'')}</span>`;a.done=true;actEl.classList.add('done');if(a.cmd==='ISOLATE_HOST'){const h=hostById(t.host);if(h)h.iso=true;}if(!silent)toast(`${a.title} 명령을 서버 큐에 넣었습니다 · ${t?t.host:''}`,'good');refreshLive();})
+   .catch(err=>{st.innerHTML=`<span class="state failed"><span class="dot"></span>실패</span>`;toast('명령 전송 실패: '+err.message,'crit');});
+  return;
+ }
+ const rec={t:nowHM(),cmd:a.title,target:a.target,host:t?t.host:'-',threat:t?t.id:'-',by:'분석가 jeeyh',state:'sent',dur:''};
+ DATA.responses.unshift(rec);
+ setTimeout(()=>{st.innerHTML=`<span class="state acked"><span class="dot"></span>수신</span><span class="muted small">실행중</span>`;rec.state='acked';},700);
+ setTimeout(()=>{
+  st.innerHTML=`<span class="state done"><span class="dot"></span>완료</span>`;actEl.classList.add('done');a.done=true;
+  rec.state='done';rec.dur=(1.4+Math.random()*4).toFixed(1)+'s';
+  if(a.type==='isolate'){const h=hostById(a.target.split(' ')[0]);if(h)h.iso=true;}
+  if(!silent)toast(`${a.title} 완료 · ${t?t.host:''}`,'good');
+  if($('#view-response').hidden===false)renderResponses();
+ },1500+Math.random()*700);
+}
+function nowHM(){const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+
+/* 확인 모달 */
+function confirmAction(a,t,onOk){
+ const m=$('#modal'); m.hidden=false;
+ m.innerHTML=`<div class="modal" role="dialog" aria-modal="true">
+   <h3>${a.title} 승인</h3>
+   <div class="desc">이 조치는 승인 즉시 ${t?'<b>'+t.host+'</b> ':''}에이전트로 전송되어 실행됩니다.</div>
+   <div class="box">
+     <div style="display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:12.5px">
+      <span class="muted">대상</span><span class="mono">${esc(a.target)}</span>
+      <span class="muted">${a.bulk?'포함 조치':'근거'}</span><span>${esc(a.why)}</span>
+      <span class="muted">위험</span><span>${esc(a.risk)}</span>
+      ${t?`<span class="muted">위협</span><span class="mono">${t.id}</span>`:''}
+     </div>
+   </div>
+   <div class="foot">
+     <button class="btn ghost" id="m-cancel">취소</button>
+     <button class="btn ${a.type==='collect'||a.type==='block'?'primary':'danger'}" id="m-ok">승인하고 전송</button>
+   </div>
+ </div>`;
+ const close=()=>{m.hidden=true;m.innerHTML='';};
+ $('#m-cancel').onclick=close;
+ m.onclick=(e)=>{if(e.target===m)close();};
+ $('#m-ok').onclick=()=>{close();onOk&&onOk();};
+}
+
+/* ═══════════════ 헌팅 ═══════════════ */
+function renderHuntPresets(){
+ $('#presets').innerHTML=PRESETS.map(p=>`<button class="preset" data-q="${esc(p.q)}"><b>${p.name}</b><span>${esc(p.q)}</span></button>`).join('');
+ $$('#presets .preset').forEach(b=>b.onclick=()=>{$('#query').value=b.dataset.q;runQuery();});
+}
+function runQuery(forceTerm){
+ const q=$('#query').value;
+ let term=forceTerm;
+ if(!term){const m=q.match(/"([^"]+)"/g);term=m?m.map(x=>x.replace(/"/g,'')).filter(x=>x.length>2):[];}
+ else term=[term];
+ const terms=(Array.isArray(term)?term:[term]).map(s=>s.toLowerCase());
+ let hits=DATA.huntEvents.filter(e=>{
+  if(!terms.length)return true;
+  const blob=(e.proc+' '+e.cmd+' '+e.host+' '+e.user).toLowerCase();
+  return terms.some(t=>blob.includes(t));
+ });
+ // 프리셋 특수어 매핑
+ if(/certutil/i.test(q))hits=DATA.huntEvents.filter(e=>/certutil/i.test(e.proc));
+ if(/schtasks/i.test(q))hits=DATA.huntEvents.filter(e=>/schtasks/i.test(e.proc));
+ if(/-enc/i.test(q))hits=DATA.huntEvents.filter(e=>/-enc|enc \[|bypass -enc/i.test(e.cmd));
+ $('#hit-n').textContent=hits.length;
+ // 라이브: 이벤트 인덱스/검색 API 가 없으므로 샘플을 섞지 않고 빈 상태로 둔다
+ $('#hit-meta').textContent=isLive()?'· 라이브: 이벤트 검색 API 미구현':`· 48 호스트 · 질의 ${(Math.random()*0.4+0.2).toFixed(2)}s`;
+ const huntEmpty=isLive()?emptyState('라이브 데이터 없음','이벤트 인덱스/검색 API 가 아직 없어 헌팅 질의를 실행할 수 없습니다'):'<div class="empty">일치하는 이벤트가 없습니다</div>';
+ $('#hunt-table tbody').innerHTML=hits.map(e=>`<tr class="row"><td class="mono">${e.t}</td><td class="mono">${e.host}</td><td class="mono">${e.user}</td><td class="mono">${e.proc}</td><td class="wrap mono small" title="${esc(e.cmd)}">${esc(e.cmd.slice(0,60))}${e.cmd.length>60?'…':''}</td><td>${e.threat?`<button class="btn sm ghost" data-t="${e.threat}">조사 →</button>`:''}</td></tr>`).join('')||`<tr><td colspan="6" style="padding:12px">${huntEmpty}</td></tr>`;
+ $$('#hunt-table [data-t]').forEach(b=>b.onclick=()=>openThreat(b.dataset.t));
+ // 호스트별 분포
+ const byHost={}; hits.forEach(e=>byHost[e.host]=(byHost[e.host]||0)+1);
+ const hh=Object.entries(byHost).sort((a,b)=>b[1]-a[1]);
+ const mx=Math.max(1,...hh.map(h=>h[1]));
+ $('#hunt-hosts').innerHTML=hh.length?`<div class="hbars">`+hh.map(h=>`<div class="hbar"><span class="mono" style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h[0]}</span><span class="trk"><i style="width:${h[1]/mx*100}%;background:var(--series-1)"></i></span><span class="v">${h[1]}</span></div>`).join('')+`</div>`:'<div class="empty">—</div>';
+ // 시간 분포
+ const buckets=new Array(12).fill(0);
+ hits.forEach(e=>{const hh=+e.t.slice(0,2);buckets[Math.floor(hh/2)]++;});
+ renderHuntTime(buckets);
+}
+function renderHuntTime(buckets){
+ const W=320,H=120,pad={l:20,r:8,t:8,b:20};
+ const iw=W-pad.l-pad.r,ih=H-pad.t-pad.b,mx=Math.max(1,...buckets);
+ const bw=iw/buckets.length*0.66,gap=iw/buckets.length;
+ let bars=buckets.map((v,i)=>{const h=v/mx*ih;return `<rect x="${(pad.l+gap*i+gap/2-bw/2).toFixed(1)}" y="${(pad.t+ih-h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="var(--series-1)"/>`;}).join('');
+ let xl=['00','06','12','18'].map((l,i)=>`<text x="${(pad.l+iw*(i/4)+6).toFixed(0)}" y="${H-6}">${l}</text>`).join('');
+ $('#hunt-time').innerHTML=`<svg class="chart" viewBox="0 0 ${W} ${H}"><line class="axis" x1="${pad.l}" y1="${pad.t+ih}" x2="${W-pad.r}" y2="${pad.t+ih}"/>${bars}${xl}</svg>`;
+}
+
+/* ═══════════════ 호스트 ═══════════════ */
+function renderHosts(){
+ if(!DATA.hosts.length){$('#host-table tbody').innerHTML=`<tr><td colspan="10" style="padding:12px">${emptyState('등록된 호스트 없음','센서가 /v1/enroll 로 등록되고 하트비트를 보내면 여기에 표시됩니다')}</td></tr>`;return;}
+ $('#host-table tbody').innerHTML=DATA.hosts.map(h=>{
+  const rc=riskClass(h.risk);const tc=DATA.threats.filter(t=>t.host===h.id&&t.status!=='closed').length;
+  return `<tr class="row"><td class="mono"><b>${h.id}</b>${h.pz?' <span class="pill crit" style="font-size:10px">PZ</span>':''}</td><td class="mono">${h.ip}</td><td class="small">${h.os}</td><td class="mono">${h.user}</td>
+   <td>${h.sensor==='on'?'<span class="dot on"></span>온라인':h.sensor==='deg'?'<span class="dot deg"></span>저하':'<span class="dot off"></span>오프라인'}</td>
+   <td class="mono">${h.ver?'v'+h.ver:'—'}</td>
+   <td><span class="num c-${rc}">${h.risk}</span></td>
+   <td>${tc?`<span class="pill ${rc}" style="font-size:11px">${tc}</span>`:'<span class="muted">0</span>'}</td>
+   <td>${h.iso?'<span class="pill" style="background:rgba(122,90,245,.16);color:#9a85f5;font-size:11px">격리됨</span>':'<span class="muted small">—</span>'}</td>
+   <td><button class="btn sm ${h.iso?'':'danger'}" data-h="${h.id}">${h.iso?'격리 해제':'격리'}</button></td></tr>`;
+ }).join('');
+ $$('#host-table [data-h]').forEach(b=>b.onclick=(e)=>{e.stopPropagation();const h=hostById(b.dataset.h);if(!h)return;
+  if(h.iso)setIsolation(h,false,renderHosts);
+  else confirmAction({type:'isolate',title:'호스트 격리',target:h.id+' (Pawprint 서버 통신만 허용)',why:'네트워크에서 격리',risk:'중간 · 업무 중단'},null,()=>setIsolation(h,true,renderHosts));
+ });
+ $$('#host-table tr.row').forEach(r=>r.querySelectorAll('td').forEach(td=>{}));
+}
+
+/* ═══════════════ 대응 이력 ═══════════════ */
+const CMD_STATE_LABEL={queued:'대기',sent:'전송',acked:'수신',running:'실행중',done:'완료',failed:'실패'};
+function renderResponses(){
+ $('#resp-count').textContent=`${DATA.responses.length} 건`;
+ if(!DATA.responses.length){$('#resp-table tbody').innerHTML=`<tr><td colspan="8" style="padding:12px">${emptyState('대응 명령 없음','승인된 대응 명령(/api/commands)이 아직 없습니다')}</td></tr>`;return;}
+ $('#resp-table tbody').innerHTML=DATA.responses.map(r=>`<tr><td class="mono">${r.t}</td><td>${esc(r.cmd)}</td><td class="mono small wrap">${esc(r.target)}</td><td class="mono">${esc(r.host)}</td><td class="mono">${r.threat&&r.threat!=='-'?`<button class="btn sm ghost" data-t="${esc(r.threat)}">${esc(r.threat)}</button>`:'<span class="muted">—</span>'}</td><td>${esc(r.by)}</td>
+   <td><span class="state ${r.state}"><span class="dot"></span>${CMD_STATE_LABEL[r.state]||r.state}</span></td><td class="mono">${r.dur||'—'}</td></tr>`).join('');
+ $$('#resp-table [data-t]').forEach(b=>b.onclick=()=>{if(b.dataset.t&&b.dataset.t!=='-'&&b.dataset.t!=='null')openThreat(b.dataset.t);});
+}
+
+/* ═══════════════ 활동(Activity) 타임라인 ═══════════════ */
+// 베이스라인 룰(PAW-B-*)이 태깅하는 정상 행위. 위협과 분리된 informational 레코드.
+// 라이브 연동 시 GET /api/activity 응답으로 대체(필드명 동일).
+const ACT_CAT={persistence:'지속성',lateral:'측면 이동',c2:'명령제어','defense-evasion':'방어 회피',execution:'실행',discovery:'정찰'};
+DEMO.activities=[
+ {t:'00:21',rule:'PAW-B-0003',name:'원격 로그온(RDP)',cat:'lateral',tid:['T1021.001'],host:'DC01',detail:'administrator · logon_type=10 · src 10.10.1.12'},
+ {t:'00:18',rule:'PAW-B-0001',name:'서비스 설치',cat:'persistence',tid:['T1543.003'],host:'FILESRV01',detail:'svc "BackupAgent" · imagePath C:\\Windows\\Temp\\ba.exe'},
+ {t:'00:12',rule:'PAW-B-0006',name:'DNS 질의',cat:'c2',tid:['T1071.004'],host:'FIN-PC-012',detail:'cdn.example-telemetry.net · A'},
+ {t:'00:05',rule:'PAW-B-0002',name:'예약 작업 생성',cat:'persistence',tid:['T1053.005'],host:'FIN-PC-012',detail:'task "\\Microsoft\\Windows\\Update\\svc" · daily 03:00'},
+ {t:'23:58',rule:'PAW-B-0005',name:'원격 스레드 생성',cat:'defense-evasion',tid:['T1055'],host:'DEV-WS-07',detail:'source_pid 5120 → target_pid 812 (svchost.exe)'},
+ {t:'23:50',rule:'PAW-B-0004',name:'새 커널 드라이버 로드',cat:'persistence',tid:['T1543.003'],host:'HR-LT-03',detail:'C:\\Windows\\System32\\drivers\\wmon.sys · unsigned'},
+ {t:'23:44',rule:'PAW-B-0003',name:'원격 로그온(RDP)',cat:'lateral',tid:['T1021.001'],host:'DEV-WS-07',detail:'kim.jy · logon_type=10'},
+ {t:'23:40',rule:'PAW-B-0006',name:'DNS 질의',cat:'c2',tid:['T1071.004'],host:'FILESRV01',detail:'update.windows-msft.com · A'},
+];
+let actCat='all';
+const ACT_MAX_ROWS=200; // 라이브는 수백 건이 쌓이므로 최신 N 건만 그린다
+function renderActivity(){
+ const all=DATA.activities.filter(a=>actCat==='all'||a.cat===actCat);
+ const rows=all.slice(0,ACT_MAX_ROWS);
+ const cnt=$('#nav-act-cnt'); if(cnt)cnt.textContent=DATA.activities.length;
+ const more=all.length>rows.length?`<div class="muted small" style="text-align:center;padding:10px">최신 ${rows.length} 건 표시 · 전체 ${all.length} 건</div>`:'';
+ const empty=isLive()?emptyState('활동 없음','베이스라인 룰(PAW-B-*)에 매칭된 활동이 없습니다'):'<div class="empty">해당 카테고리의 활동이 없습니다.</div>';
+ $('#act-feed').innerHTML = rows.length ? more+rows.map(a=>`
+  <div class="feed-row" style="cursor:default">
+   <span class="t">${a.t}</span>
+   <span style="width:3px;border-radius:3px;background:var(--accent);opacity:.5;flex:none"></span>
+   <div class="body">
+    <div class="ttl">${esc(a.name)} <span class="mono" style="font-size:11px;color:var(--muted)">${esc(a.rule)}</span></div>
+    <div class="meta">
+     <span class="pill" style="font-size:10.5px">${esc(ACT_CAT[a.cat]||a.cat||'—')}</span>
+     ${(a.tid||[]).map(t=>`<span class="pill accent" style="font-size:10.5px">${esc(t)}</span>`).join('')}
+     <span class="mono">${esc(a.host)}</span>
+     <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(a.detail)}">${esc(a.detail)}</span>
+    </div>
+   </div>
+  </div>`).join('') : empty;
+}
+$('#act-chips')&&$('#act-chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;actCat=b.dataset.cat;$$('#act-chips .chip').forEach(c=>c.classList.remove('on'));b.classList.add('on');renderActivity();});
+
+/* ═══════════════ 내비게이션 ═══════════════ */
+const VIEW_TITLE={dashboard:'대시보드',threats:'탐지 (Detections)',activity:'활동 (Activity)',hunt:'위협 헌팅 (Threat Hunting)',network:'공격 지형도 (Attack Map)',hosts:'엔드포인트 (Endpoints)',response:'대응 (Response)'};
+/* 상단 바 부제: 모드/데이터에 따라 계산 (데모는 48대 서사, 라이브는 실제 집계) */
+function crumbFor(view){
+ const n=DATA.totalHosts!=null?DATA.totalHosts:DATA.hosts.length;
+ const live=isLive();
+ switch(view){
+  case 'dashboard': return `조직 전체 · ${n} 호스트 · 지난 24시간`;
+  case 'threats':   return `탐지 · ${DATA.threats.length} 건`;
+  case 'activity':  return `베이스라인 행위 타임라인 · informational${live?` · ${DATA.activities.length} 건`:''}`;
+  case 'hunt':      return live?`${n} 호스트 · 이벤트 인덱스 API 없음`:'48 호스트 · 2.4M 이벤트';
+  case 'network':   return live?`${n} 호스트 · 측면 이동 상관 없음`:'캠페인 CAMP-07 · 확산 5단계';
+  case 'hosts':     return `센서 ${n} 대`;
+  case 'response':  return `대응 명령 추적 · 감사 로그${live?` · ${DATA.responses.length} 건`:''}`;
+ }
+ return '';
+}
+let rendered={};
+let curView='dashboard';
+function go(view){
+ curView=view;
+ $$('.view').forEach(v=>v.hidden=true);
+ $('#view-'+view).hidden=false;
+ $$('.nav-btn').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
+ $('#view-title').textContent=VIEW_TITLE[view];
+ $('#view-crumb').textContent=crumbFor(view);
+ if(view==='threats'){$('#threat-detail-pane').hidden=true;$('#threat-list-pane').hidden=false;renderThreatList();}
+ if(view==='activity')renderActivity();
+ if(view==='network'){renderNetwork();}
+ if(view==='hunt'&&!rendered.hunt){renderHuntPresets();runQuery();rendered.hunt=true;}
+ if(view==='hosts')renderHosts();
+ if(view==='response')renderResponses();
+ try{location.hash=view;}catch(e){}
+ window.scrollTo(0,0);
+}
+$$('.nav-btn').forEach(b=>b.onclick=()=>go(b.dataset.view));
+$$('[data-goto]').forEach(b=>b.onclick=()=>go(b.dataset.goto));
+
+/* 필터 */
+$('#sev-chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;sevFilter=b.dataset.sev;$$('#sev-chips .chip').forEach(c=>c.classList.remove('on'));b.classList.add('on');renderThreatList();});
+$('#status-filter').onchange=renderThreatList;
+$('#source-filter').onchange=renderThreatList;
+$('#run-query').onclick=()=>runQuery();
+$('#save-rule').onclick=()=>toast('질의를 탐지 룰 초안으로 저장했습니다 (프로토타입)');
+$('#save-query').onclick=()=>toast('질의를 저장했습니다');
+$('#export-csv').onclick=()=>toast('결과를 CSV 로 내보냈습니다 (프로토타입)');
+$('#global-search').addEventListener('keydown',e=>{if(e.key==='Enter'){const v=e.target.value.trim();const t=DATA.threats.find(t=>t.id.toLowerCase()===v.toLowerCase());if(t){openThreat(t.id);}else{go('hunt');$('#query').value='search where indicator == "'+v+'"';runQuery(v);}}});
+
+/* 테마 */
+const THEME_KEY='pawprint-theme';
+function applyTheme(mode){ if(mode==='light'||mode==='dark')document.documentElement.setAttribute('data-theme',mode); else document.documentElement.removeAttribute('data-theme'); }
+function curTheme(){const ex=document.documentElement.getAttribute('data-theme'); if(ex)return ex; return matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}
+$('#theme-btn').onclick=()=>{const next=curTheme()==='dark'?'light':'dark';applyTheme(next);try{localStorage.setItem(THEME_KEY,next);}catch(e){}renderDashboard();if(!$('#view-network').hidden)renderNetwork();};
+try{const sv=localStorage.getItem(THEME_KEY);if(sv)applyTheme(sv);}catch(e){}
+
+/* ═══════════════ 데이터 소스: 데모 / 라이브 ═══════════════
+   state.mode 가 유일한 진실 공급원. 'demo' 면 DATA=DEMO(하드코딩 샘플), 'live' 면 DATA=LIVE(/api 응답 매핑).
+   라이브는 15초 주기 자동 갱신 + 수동 새로고침. 콘솔은 서버가 GET / 로 서빙하므로 같은 오리진 상대경로를 쓴다. */
+const MODE_KEY='pawprint-mode', LIVE_INTERVAL_MS=15000, FETCH_TIMEOUT_MS=8000;
+const state={mode:'live',loading:false,lastFetch:null,error:null,timer:null};
+const LIVE={totalHosts:null,hosts:[],threats:[],activities:[],responses:[],hops:[],subnets:[],huntEvents:[],kpis:[],trend:[],tactics:[],sensorHealth:{on:0,deg:0,off:0,versions:[]},heatExtra:[],mapHint:'',huntHint:''};
+function isLive(){return state.mode==='live';}
+
+/* 시각 포맷 */
+const pad2=n=>String(n).padStart(2,'0');
+function hm(ts){const d=new Date(ts);return isNaN(d)?'—':pad2(d.getHours())+':'+pad2(d.getMinutes());}
+function hms(d){return pad2(d.getHours())+':'+pad2(d.getMinutes())+':'+pad2(d.getSeconds());}
+function ago(ts){const s=Math.max(0,(Date.now()-ts)/1000);if(s<60)return '방금';if(s<3600)return Math.floor(s/60)+'분 전';if(s<86400)return Math.floor(s/3600)+'시간 전';return Math.floor(s/86400)+'일 전';}
+const uniq=a=>Array.from(new Set(a));
+const arr=x=>Array.isArray(x)?x:[];
+function normSev(s){s=String(s||'').toLowerCase();return SEV_LABEL[s]?s:'low';}
+
+/* ATT&CK 기법(루트 ID) → 전술. 라이브 탐지의 attack_technique 로 전술 분포/위협 전술을 만든다. */
+const TECH_TACTIC={T1566:'초기 침투',T1059:'실행',T1047:'실행',T1569:'실행',T1204:'실행',T1547:'지속성',T1543:'지속성',T1053:'지속성',T1136:'지속성',T1055:'방어 회피',T1027:'방어 회피',T1140:'방어 회피',T1218:'방어 회피',T1036:'방어 회피',T1070:'방어 회피',T1003:'자격 증명 접근',T1558:'자격 증명 접근',T1021:'측면 이동',T1105:'명령제어',T1071:'명령제어',T1573:'명령제어',T1087:'정찰',T1082:'정찰',T1018:'정찰',T1069:'정찰',T1016:'정찰',T1057:'정찰',T1083:'정찰',T1048:'유출',T1041:'유출',T1486:'영향',T1490:'영향'};
+function tacticOf(tid){const root=String(tid||'').trim().split(' ')[0].split('.')[0];return root?(TECH_TACTIC[root]||'기타'):'';}
+const CMD_LABEL={KILL_PROCESS:'프로세스 종료',COLLECT_FILE:'파일 수집',DELETE_FILE:'파일 삭제',BLOCK_NETWORK:'네트워크 차단',ISOLATE_HOST:'호스트 격리',UNISOLATE_HOST:'격리 해제'};
+const THREAT_STATUS_MAP={new:'active',triage:'investigating',investigating:'investigating',containment:'responding',closed:'closed'};
+
+/* HTTP */
+async function fetchJSON(path){
+ const ctl=new AbortController(); const timer=setTimeout(()=>ctl.abort(),FETCH_TIMEOUT_MS);
+ try{
+  const r=await fetch(path,{signal:ctl.signal,cache:'no-store',headers:{'Accept':'application/json'}});
+  if(!r.ok)throw new Error(`${path} → HTTP ${r.status}`);
+  return await r.json();
+ }catch(e){
+  if(e.name==='AbortError')throw new Error(`${path} → 응답 시간 초과(${FETCH_TIMEOUT_MS/1000}s)`);
+  if(e instanceof TypeError)throw new Error(`${path} → 네트워크 오류`);
+  throw e;
+ }finally{clearTimeout(timer);}
+}
+async function postCommand(body){
+ if(!body.host_id||!body.type)throw new Error('host_id/type 누락');
+ const r=await fetch('/api/commands',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({issued_by:'analyst'},body))});
+ if(!r.ok)throw new Error('HTTP '+r.status+' '+(await r.text()).trim().slice(0,120));
+ return r.json();
+}
+
+/* 라이브 호스트를 지형도 한 서브넷 상자 안에 격자로 배치(서브넷 정보 API 없음) */
+function layoutLiveHosts(hosts){
+ const box={x:20,y:55,w:915,h:470}, n=hosts.length; if(!n)return;
+ const cols=Math.max(1,Math.min(6,n,Math.ceil(Math.sqrt(n*1.8)))), rows=Math.ceil(n/cols);
+ const cw=box.w/cols, ch=(box.h-60)/rows;
+ hosts.forEach((h,i)=>{const c=i%cols,r=Math.floor(i/cols);h.x=Math.round(box.x+cw*(c+0.5));h.y=Math.round(box.y+60+ch*(r+0.5)-14);});
+}
+
+/* /api 응답 → 화면 모델(DEMO 와 동일한 필드) */
+function buildLive(hosts,threats,detections,activities,commands){
+ const now=Date.now(), dayAgo=now-86400000;
+ // 호스트: online 플래그 + last_seen 경과로 센서 상태(하트비트 30초 기준: 75초 넘으면 저하, 180초 넘으면 오프라인)
+ LIVE.hosts=arr(hosts).map(h=>{
+  const seen=Date.parse(h.last_seen)||0, age=(now-seen)/1000;
+  const sensor=(!h.online||age>180)?'off':age>75?'deg':'on';
+  return {id:h.host_id||h.hostname||'?',ip:h.ip||'—',os:h.os||'—',user:h.user||'—',sensor,ver:h.sensor_version||'',risk:Math.max(0,Math.min(100,h.risk_score|0)),iso:!!h.isolated,pz:false,x:0,y:0,lastSeen:seen};
+ });
+ layoutLiveHosts(LIVE.hosts);
+ LIVE.subnets=LIVE.hosts.length?[{id:'all',name:'등록 호스트',cidr:`${LIVE.hosts.length} 대 · 서브넷 정보 없음`,x:20,y:55,w:915,h:470}]:[];
+ LIVE.hops=[]; LIVE.huntEvents=[]; LIVE.heatExtra=[]; LIVE.totalHosts=null;
+
+ // 탐지를 threat_id 로 묶어 위협 상세(타임라인/기법/IOC)를 채운다
+ const dets=arr(detections).map(d=>Object.assign({},d,{ts:Date.parse(d.created_at)||0}));
+ const byThreat={}; dets.forEach(d=>{(byThreat[d.threat_id]=byThreat[d.threat_id]||[]).push(d);});
+ LIVE.threats=arr(threats).map(t=>{
+  const ds=(byThreat[t.threat_id]||[]).slice().sort((a,b)=>a.ts-b.ts);
+  const created=Date.parse(t.created_at)||now;
+  const techs=uniq(ds.flatMap(d=>arr(d.attack_technique)));
+  const tactics=uniq(techs.map(tacticOf)).filter(Boolean);
+  const guids=uniq(ds.map(d=>d.process_guid).filter(Boolean));
+  const iocs=[{k:'호스트',v:t.host_id||'—'}].concat(guids.slice(0,3).map(g=>({k:'프로세스',v:g})),uniq(ds.map(d=>d.matched_event_id).filter(Boolean)).slice(0,3).map(e=>({k:'이벤트',v:e})));
+  return {
+   id:t.threat_id,sev:normSev(t.severity),title:t.title||t.threat_id,host:t.host_id||'—',user:'—',
+   tactic:tactics.join(' · ')||'—',tech:techs,time:hm(created),ago:ago(created),
+   status:THREAT_STATUS_MAP[String(t.status||'new').toLowerCase()]||'active',conf:t.confidence|0,source:t.source||'host',
+   summary:ds.length?`${ds.length} 건의 탐지가 이 위협(프로세스 흐름)으로 묶였습니다 · 룰: ${uniq(ds.map(d=>d.rule_name||d.rule_id)).join(', ')}`:'연결된 탐지 레코드가 없습니다.',
+   tree:[],guids,
+   timeline:ds.map(d=>[hm(d.ts),normSev(d.severity),`${esc(d.summary||d.rule_name||'')} <code>${esc(d.rule_id||'')}</code>${d.local_rule_id?` <code title="센서 로컬 룰이 같은 이벤트를 판정 (mode=${esc(d.local_mode||'tag')})">로컬 ${esc(d.local_rule_id)}${d.local_mode==='kill'?' ⚔':''}</code>`:''}`]),
+   iocs,
+   actions:[{type:'isolate',title:'호스트 격리',target:(t.host_id||'')+' (Pawprint 서버 통신만 허용)',why:'탐지 호스트의 추가 확산 차단. 승인 시 서버가 ISOLATE_HOST 명령을 센서 큐에 넣습니다.',risk:'중간 · 업무 중단',cmd:'ISOLATE_HOST'}],
+  };
+ });
+
+ // 활동(베이스라인): 최신순
+ LIVE.activities=arr(activities).map(a=>{const ts=Date.parse(a.created_at)||0;return {t:hm(ts),ts,rule:a.rule_id||'',name:a.rule_name||a.rule_id||'활동',cat:a.category||'',tid:arr(a.attack_technique),host:a.host_id||'—',detail:a.summary||''};}).sort((a,b)=>b.ts-a.ts);
+
+ // 대응 명령
+ const cmds=arr(commands);
+ LIVE.responses=cmds.map(c=>({t:hm((c.issued_at||0)*1000),ts:(c.issued_at||0)*1000,cmd:CMD_LABEL[c.type]||c.type||'—',target:c.args&&Object.keys(c.args).length?Object.entries(c.args).map(([k,v])=>k+'='+v).join(' · '):(c.type||'—'),host:c.host_id||'—',threat:c.threat_id||'-',by:c.issued_by||'—',state:String(c.state||'QUEUED').toLowerCase(),dur:''}));
+
+ // 센서 상태 / 버전 분포
+ const cnt=k=>LIVE.hosts.filter(h=>h.sensor===k).length;
+ const verCount={}; LIVE.hosts.forEach(h=>{const k=h.ver?'v'+h.ver:'미상';verCount[k]=(verCount[k]||0)+1;});
+ LIVE.sensorHealth={on:cnt('on'),deg:cnt('deg'),off:cnt('off'),versions:Object.entries(verCount).sort((a,b)=>b[1]-a[1])};
+
+ // 24시간 탐지 추이: 2시간 × 12 버킷
+ const det24=dets.filter(d=>d.ts>=dayAgo);
+ const start=now-86400000, span=7200000;
+ LIVE.trend=Array.from({length:12},(_,i)=>({h:pad2(new Date(start+i*span).getHours()),low:0,med:0,high:0,crit:0}));
+ det24.forEach(d=>{const i=Math.min(11,Math.max(0,Math.floor((d.ts-start)/span)));LIVE.trend[i][normSev(d.severity)]++;});
+ const trendTotals=LIVE.trend.map(r=>r.low+r.med+r.high+r.crit);
+
+ // 전술 분포(활성 위협의 탐지 기준)
+ const activeIds=new Set(LIVE.threats.filter(t=>t.status!=='closed').map(t=>t.id));
+ const tac={}; dets.filter(d=>activeIds.has(d.threat_id)).forEach(d=>uniq(arr(d.attack_technique).map(tacticOf)).filter(Boolean).forEach(x=>tac[x]=(tac[x]||0)+1));
+ LIVE.tactics=Object.entries(tac).sort((a,b)=>b[1]-a[1]).slice(0,6);
+
+ // KPI
+ const active=LIVE.threats.filter(t=>t.status!=='closed');
+ const sevN=s=>active.filter(t=>t.sev===s).length;
+ const total=LIVE.hosts.length, sh=LIVE.sensorHealth;
+ const threatHosts=new Set(active.map(t=>t.host)).size;
+ const cmd24=cmds.filter(c=>(c.issued_at||0)*1000>=dayAgo);
+ const cmdBreak={}; cmd24.forEach(c=>{const k=CMD_LABEL[c.type]||c.type;cmdBreak[k]=(cmdBreak[k]||0)+1;});
+ LIVE.kpis=[
+  {lbl:'위협 발생 호스트',val:threatHosts,of:`/ ${total}`,cls:threatHosts?'crit-edge':'',sub:active.length?`활성 위협 ${active.length} 건 · 종결 ${LIVE.threats.length-active.length}`:'활성 위협 없음',color:'var(--crit)'},
+  {lbl:'활성 위협',val:active.length,of:'',sub:`Critical ${sevN('crit')} · High ${sevN('high')} · Med ${sevN('med')} · Low ${sevN('low')}`,spark:trendTotals.some(v=>v>0)?trendTotals:null,color:'var(--high)'},
+  {lbl:'센서 온라인',val:total?(sh.on/total*100).toFixed(total<20?0:1):'—',of:total?'%':'',sub:total?`${sh.on} 온라인 · ${sh.deg} 저하 · ${sh.off} 오프라인`:'등록된 센서 없음',color:'var(--good)'},
+  {lbl:'24시간 대응 실행',val:cmd24.length,of:'건',sub:cmd24.length?Object.entries(cmdBreak).map(([k,v])=>`${k} ${v}`).join(' · '):'승인된 명령 없음',color:'var(--accent)'},
+ ];
+}
+
+/* 라이브 갱신 */
+async function refreshLive(){
+ if(!isLive()||state.loading)return;
+ state.loading=true; renderSync();
+ try{
+  const [hosts,threats,detections,activities,commands]=await Promise.all(['/api/hosts','/api/threats','/api/detections','/api/activity','/api/commands'].map(fetchJSON));
+  buildLive(hosts,threats,detections,activities,commands);
+  state.lastFetch=new Date(); state.error=null;
+  $('#conn-banner').hidden=true;
+  bindData(); rerenderAll();
+ }catch(e){
+  // 실패 시 마지막으로 받은 데이터를 유지하고 배너만 띄운다
+  state.error=e&&e.message?e.message:String(e);
+  $('#conn-err').textContent=state.error;
+  $('#conn-banner').hidden=false;
+  renderRailFoot();
+ }finally{
+  state.loading=false; renderSync();
+ }
+}
+function startLiveTimer(){stopLiveTimer();state.timer=setInterval(()=>{if(!document.hidden)refreshLive();},LIVE_INTERVAL_MS);}
+function stopLiveTimer(){if(state.timer){clearInterval(state.timer);state.timer=null;}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&isLive())refreshLive();});
+
+/* 모드 바인딩/전환 */
+function bindData(){
+ DATA=isLive()?LIVE:DEMO;
+ mapStep=DATA.hops.length;
+ document.documentElement.setAttribute('data-mode',state.mode);
+}
+function setMode(mode,opts){
+ const persist=!(opts&&opts.persist===false);
+ if(mode!=='demo'&&mode!=='live')mode='live';
+ state.mode=mode;
+ if(persist){try{localStorage.setItem(MODE_KEY,mode);}catch(e){}}
+ rendered.hunt=false;
+ if(playTimer){clearInterval(playTimer);playTimer=null;}
+ $('#conn-banner').hidden=true;
+ bindData();
+ if(mode==='live'){rerenderAll();startLiveTimer();refreshLive();}
+ else{stopLiveTimer();state.error=null;rerenderAll();}
+}
+/* 현재 보이는 화면을 DATA 로 다시 그린다(열린 위협 상세는 유지) */
+function rerenderAll(){
+ renderChrome();
+ renderDashboard();
+ renderActivity();
+ if(curView==='threats'){
+  const detail=$('#threat-detail-pane');
+  if(!detail.hidden&&openThreatId&&DATA.threats.some(t=>t.id===openThreatId))openThreat(openThreatId,true);
+  else{detail.hidden=true;$('#threat-list-pane').hidden=false;renderThreatList();$('#view-crumb').textContent=crumbFor(curView);}
+ } else $('#view-crumb').textContent=crumbFor(curView);
+ if(curView==='network')renderNetwork();
+ if(curView==='hunt'){renderHuntPresets();runQuery();rendered.hunt=true;}
+ if(curView==='hosts')renderHosts();
+ if(curView==='response')renderResponses();
+}
+/* 모드에 따라 달라지는 장식(세그먼트/배지/힌트/레일 푸터/동기화 표시) */
+function renderChrome(){
+ const live=isLive(), n=DATA.totalHosts!=null?DATA.totalHosts:DATA.hosts.length;
+ $$('#mode-seg button').forEach(b=>{const on=b.dataset.mode===state.mode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');});
+ const fp=$('#feed-pill'); if(fp){fp.textContent=live?'LIVE':'DEMO';fp.className='pill '+(live?'accent':'med');}
+ const set=(id,txt)=>{const e=$(id);if(e)e.textContent=txt;};
+ set('#heat-hint',`엔드포인트 ${n}대 · 위험 점수 heat`);
+ set('#sensor-hint',`${n} 대`);
+ set('#hunt-hint',live?`${n} 호스트 · 이벤트 검색 API 미구현`:DEMO.huntHint);
+ set('#hunt-note',live?'라이브: 이벤트 인덱스가 아직 없어 질의 결과가 비어 있습니다':'프로토타입: 따옴표 안의 값으로 샘플 이벤트를 검색합니다');
+ set('#map-hint',live?`등록 호스트 ${n} 대 · 서버 상관(측면 이동) 탐지 API 미구현`:DEMO.mapHint);
+ set('#hosts-hint',live?`센서 ${n} 대 · /api/hosts`:'센서 48 대 중 12 대 표시 (샘플)');
+ const tc=$('#nav-threat-cnt'); if(tc){const a=DATA.threats.filter(t=>t.status!=='closed').length;tc.textContent=a;tc.hidden=!a;}
+ renderRailFoot(); renderSync();
+}
+function renderRailFoot(){
+ const rf=$('#rail-foot'); if(!rf)return;
+ if(!isLive()){rf.innerHTML='<span class="ok"></span>서버 정상 · 수집 1,842 ev/s<br><span class="mono" style="font-size:11px">v0.1-proto · 데모 데이터</span>';return;}
+ const ok=!state.error&&state.lastFetch;
+ const col=ok?'var(--good)':state.error?'var(--crit)':'var(--med)';
+ rf.innerHTML=`<span class="ok" style="background:${col}"></span>${ok?'서버 연결됨':state.error?'서버 미연결':'연결 중…'} · 호스트 ${DATA.hosts.length}<br><span class="mono" style="font-size:11px">${esc(location.host||'local')} · /api · ${LIVE_INTERVAL_MS/1000}s</span>`;
+}
+function renderSync(){
+ const dot=$('#sync-dot'),txt=$('#sync-text'),btn=$('#refresh-btn');
+ if(btn){btn.classList.toggle('spin',state.loading);btn.disabled=state.loading;}
+ if(!dot||!txt)return;
+ dot.style.background='';
+ if(state.loading){dot.className='dot deg';txt.textContent='갱신 중…';return;}
+ if(state.error){dot.className='dot off';dot.style.background='var(--crit)';txt.textContent=state.lastFetch?'갱신 실패 · 마지막 '+hms(state.lastFetch):'연결 실패';return;}
+ if(state.lastFetch){dot.className='dot on';txt.textContent='갱신 '+hms(state.lastFetch);}
+ else{dot.className='dot off';txt.textContent='연결 대기';}
+}
+$$('#mode-seg button').forEach(b=>b.onclick=()=>{if(b.dataset.mode!==state.mode)setMode(b.dataset.mode);});
+$('#refresh-btn').onclick=()=>refreshLive();
+$('#conn-retry').onclick=()=>refreshLive();
+
+/* 부팅: 저장된 모드(기본 라이브). 파일로 직접 열면 fetch 가 불가하므로 데모로 시작(저장값은 바꾸지 않음) */
+let bootMode='live';
+try{const m=localStorage.getItem(MODE_KEY);if(m==='demo'||m==='live')bootMode=m;}catch(e){}
+const fileOpen=location.protocol==='file:';
+if(fileOpen&&bootMode==='live')bootMode='demo';
+let initial='dashboard';
+try{const h=(location.hash||'').replace('#','');if(VIEW_TITLE[h])initial=h;}catch(e){}
+setMode(bootMode,{persist:false});
+go(initial);
+if(fileOpen)toast('파일로 열어 서버 API 를 쓸 수 없어 데모 모드로 시작합니다');
+</script>
+</body>
+</html>
