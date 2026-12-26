@@ -1,0 +1,783 @@
+{
+  "_comment": "Pawprint 센서 로컬 룰 번들. 설치본에 포함되며 서비스 기동 시 읽는다. 형식: when(묶음 OR, 묶음 안 AND) / unless(제외). 조건은 field/op/value, value 배열은 OR, match=all 이면 AND. op: equals|contains|startswith|endswith. 비교는 대소문자 무시. local.mode=collect 는 탐지가 아니라 수집 등급 승격(T2→T1). collection 블록은 docs/COLLECTION_TIERS.md 참고.",
+  "bundle_version": "2026.11.09-1",
+  "issued_at": "2026-11-09T22:30:00+09:00",
+
+  "collection": {
+    "tiers": {
+      "core": [
+        "process_create", "process_terminate", "network_connect", "dns_query",
+        "registry_event", "process_access", "named_pipe", "service_install",
+        "scheduled_task", "auth_logon", "wmi_activity", "script_block"
+      ],
+      "context": ["image_load", "file_event", "thread_create"],
+      "fallback": "drop"
+    },
+    "context_window": { "before_sec": 60, "after_sec": 120 },
+    "upload": { "mode": "core", "interval_ms": 5000 },
+    "retention": { "hours": 24, "context_hours": 72, "db_max_mb": 1024 },
+    "suppress": [
+      {
+        "_comment": "11-09 실측: image_load 에는 signature_status 가 붙지 않아 기존 valid 조건이 한 번도 참이 아니었다(미업로드 T2 의 91%). 경로 기반으로 전환하고, .sys 는 PAW-C-0002 승격을 살리기 위해 제외. 간극(윈도우 디렉터리에 심은 미서명 DLL 로드 미관측)은 COLLECTION_TIERS §3 기록.",
+        "id": "SUP-0001",
+        "name": "윈도우 시스템 모듈 로드 억제",
+        "event_type": "image_load",
+        "when": [
+          [
+            { "field": "module_path", "op": "startswith", "value": ["c:\\windows\\system32\\", "c:\\windows\\syswow64\\", "c:\\windows\\winsxs\\", "c:\\windows\\uus\\"] }
+          ]
+        ],
+        "unless": [
+          [
+            { "field": "module_path", "op": "endswith", "value": ".sys" }
+          ]
+        ]
+      },
+      {
+        "id": "SUP-0002",
+        "name": "System(pid 4) 발신 이벤트 억제",
+        "event_type": "*",
+        "when": [
+          [
+            { "field": "pid", "op": "equals", "value": "4" }
+          ]
+        ]
+      },
+      {
+        "_comment": "11-09 실측: Edge 업데이트 다운로드가 한 번에 file_event 2.5만 행을 쌓았다(관리자 전용 경로라 억제 위험 낮음).",
+        "id": "SUP-0003",
+        "name": "Edge 업데이터 자체 디렉터리 쓰기 억제",
+        "event_type": "file_event",
+        "when": [
+          [
+            { "field": "file_path", "op": "startswith", "value": "c:\\program files (x86)\\microsoft\\edgeupdate\\" }
+          ]
+        ]
+      }
+    ]
+  },
+
+  "policy": {
+    "enforce": false,
+    "max_actions_per_hour": 5,
+    "protected_images": [
+      "lsass.exe", "csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "smss.exe",
+      "svchost.exe", "explorer.exe", "PawSensor.exe", "MsMpEng.exe"
+    ],
+    "notify": true
+  },
+
+  "rules": [
+    {
+      "id": "PAW-R-0120",
+      "name": "볼륨 섀도 복사본 삭제",
+      "level": "critical",
+      "confidence": 90,
+      "technique": "T1490",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\vssadmin.exe" },
+          { "field": "command_line", "op": "contains", "value": ["delete", "shadows"], "match": "all" }
+        ],
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\vssadmin.exe" },
+          { "field": "command_line", "op": "contains", "value": ["resize", "shadowstorage", "/maxsize="], "match": "all" }
+        ],
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\wmic.exe" },
+          { "field": "command_line", "op": "contains", "value": ["shadowcopy", "delete"], "match": "all" }
+        ],
+        [
+          { "field": "command_line", "op": "contains", "value": "win32_shadowcopy" },
+          { "field": "command_line", "op": "contains", "value": ["delete", "remove-wmiobject", "remove-ciminstance"] }
+        ],
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\diskshadow.exe" },
+          { "field": "command_line", "op": "contains", "value": ["delete", "shadows"], "match": "all" }
+        ]
+      ],
+      "local": { "mode": "kill", "target": "self_and_parent", "skip_signed_parent": true, "notify": true }
+    },
+
+    {
+      "id": "PAW-R-0121",
+      "name": "복구 비활성화 / 세이프모드 부팅 설정 (bcdedit)",
+      "level": "critical",
+      "confidence": 90,
+      "technique": "T1490",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\bcdedit.exe" },
+          { "field": "command_line", "op": "contains", "value": ["recoveryenabled", "no"], "match": "all" }
+        ],
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\bcdedit.exe" },
+          { "field": "command_line", "op": "contains", "value": ["bootstatuspolicy", "ignoreallfailures"], "match": "all" }
+        ],
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\bcdedit.exe" },
+          { "field": "command_line", "op": "contains", "value": "safeboot" }
+        ],
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\bootcfg.exe" },
+          { "field": "command_line", "op": "contains", "value": "/safeboot" }
+        ],
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\reagentc.exe" },
+          { "field": "command_line", "op": "contains", "value": "/disable" }
+        ]
+      ],
+      "local": { "mode": "kill", "target": "self_and_parent", "skip_signed_parent": true, "notify": true }
+    },
+
+    {
+      "id": "PAW-R-0124",
+      "name": "백업 카탈로그 삭제 (wbadmin)",
+      "level": "critical",
+      "confidence": 85,
+      "technique": "T1490",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\wbadmin.exe" },
+          { "field": "command_line", "op": "contains", "value": "delete" },
+          { "field": "command_line", "op": "contains", "value": ["catalog", "backup", "systemstatebackup"] }
+        ]
+      ],
+      "unless": [
+        [ { "field": "command_line", "op": "contains", "value": "-keepversions" } ]
+      ],
+      "local": { "mode": "kill", "target": "self_and_parent", "skip_signed_parent": true, "notify": true }
+    },
+
+    {
+      "id": "PAW-R-0060",
+      "name": "comsvcs.dll MiniDump 를 통한 LSASS 메모리 덤프",
+      "level": "critical",
+      "confidence": 95,
+      "technique": "T1003.001",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "command_line", "op": "contains", "value": ["comsvcs", "minidump"], "match": "all" }
+        ],
+        [
+          { "field": "command_line", "op": "contains", "value": ["comsvcs.dll,#24", "comsvcs.dll, #24", "comsvcs,#24", "comsvcs #24"] }
+        ]
+      ],
+      "local": { "mode": "kill", "target": "self_and_parent", "skip_signed_parent": true, "notify": true }
+    },
+
+    {
+      "id": "PAW-R-0063",
+      "name": "NTDS.dit 추출",
+      "level": "critical",
+      "confidence": 85,
+      "technique": "T1003.003",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\ntdsutil.exe" },
+          { "field": "command_line", "op": "contains", "value": ["ifm", "ac i ntds", "activate instance ntds", "create full"] }
+        ],
+        [
+          { "field": "image_path", "op": "endswith", "value": ["\\cmd.exe", "\\powershell.exe", "\\pwsh.exe", "\\esentutl.exe", "\\xcopy.exe", "\\robocopy.exe", "\\vssadmin.exe", "\\wbadmin.exe", "\\diskshadow.exe"] },
+          { "field": "command_line", "op": "contains", "value": "ntds.dit" }
+        ],
+        [
+          { "field": "command_line", "op": "contains", "value": ["harddiskvolumeshadowcopy", "\\windows\\ntds\\"], "match": "all" }
+        ]
+      ],
+      "local": { "mode": "kill", "target": "self", "notify": true }
+    },
+
+    {
+      "id": "PAW-R-0061",
+      "name": "미서명 프로세스의 LSASS 메모리 접근",
+      "level": "critical",
+      "confidence": 88,
+      "technique": "T1003.001",
+      "event_type": "process_access",
+      "when": [
+        [
+          { "field": "target_image", "op": "endswith", "value": "\\lsass.exe" },
+          { "field": "access", "op": "contains", "value": ["0x1010", "0x1410", "0x1438", "0x143a", "0x1fffff", "0x1f0fff", "0x1f1fff", "0x1f3fff"] },
+          { "field": "signature_status", "op": "equals", "value": ["unsigned", "distrusted"] }
+        ]
+      ],
+      "unless": [
+        [ { "field": "image_path", "op": "endswith", "value": ["\\msmpeng.exe", "\\mssense.exe", "\\wininit.exe", "\\csrss.exe", "\\lsass.exe", "\\wmiprvse.exe", "\\taskmgr.exe", "\\procexp64.exe", "\\procexp.exe"] } ],
+        [ { "field": "image_path", "op": "startswith", "value": ["c:\\program files\\windows defender\\", "c:\\programdata\\microsoft\\windows defender\\platform\\"] } ]
+      ],
+      "local": { "mode": "kill", "target": "self", "notify": true }
+    },
+
+    {
+      "id": "PAW-R-0127",
+      "name": "Pawprint 센서 무력화 시도",
+      "level": "critical",
+      "confidence": 90,
+      "technique": "T1562.001",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": ["\\sc.exe", "\\net.exe", "\\net1.exe"] },
+          { "field": "command_line", "op": "contains", "value": [" stop ", " delete ", "start= disabled", "start=disabled", " pause "] },
+          { "field": "command_line", "op": "contains", "value": ["pawsensor", "pawdrv"] }
+        ],
+        [
+          { "field": "command_line", "op": "contains", "value": ["stop-service", "set-service", "remove-service"] },
+          { "field": "command_line", "op": "contains", "value": ["pawsensor", "pawdrv"] }
+        ],
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\taskkill.exe" },
+          { "field": "command_line", "op": "contains", "value": "pawsensor" }
+        ],
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\fltmc.exe" },
+          { "field": "command_line", "op": "contains", "value": ["unload", "detach"] },
+          { "field": "command_line", "op": "contains", "value": "pawdrv" }
+        ]
+      ],
+      "unless": [
+        [ { "field": "parent_image_path", "op": "endswith", "value": ["\\pawprintsensorsetup.exe", "\\uninstall.exe", "\\msiexec.exe"] } ]
+      ],
+      "local": { "mode": "kill", "target": "self_and_parent", "skip_signed_parent": true, "notify": true }
+    },
+
+    {
+      "id": "PAW-R-0122",
+      "name": "백업/VSS/보안 서비스 중지",
+      "level": "high",
+      "confidence": 65,
+      "technique": "T1489",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": ["\\net.exe", "\\net1.exe"] },
+          { "field": "command_line", "op": "contains", "value": " stop " },
+          { "field": "command_line", "op": "contains", "value": ["vss", "swprv", "wbengine", "sdrsvc", "sqlwriter", "mssql", "sqlserver", "veeam", "acronis", "backupexec", "windefend", "wdnissvc", "sense", "eventlog"] }
+        ],
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\sc.exe" },
+          { "field": "command_line", "op": "contains", "value": [" stop ", "start= disabled", "start=disabled", " delete "] },
+          { "field": "command_line", "op": "contains", "value": ["vss", "swprv", "wbengine", "sdrsvc", "sqlwriter", "mssql", "sqlserver", "veeam", "acronis", "backupexec", "windefend", "wdnissvc", "sense", "eventlog"] }
+        ],
+        [
+          { "field": "command_line", "op": "contains", "value": ["stop-service", "set-service"] },
+          { "field": "command_line", "op": "contains", "value": ["vss", "swprv", "wbengine", "sdrsvc", "sqlwriter", "mssql", "sqlserver", "veeam", "acronis", "backupexec", "windefend", "wdnissvc", "sense", "eventlog"] }
+        ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0125",
+      "name": "복구/보안 서비스 시작 유형 변경 (레지스트리 Start)",
+      "level": "high",
+      "confidence": 70,
+      "technique": "T1489",
+      "event_type": "registry_event",
+      "_note": "registry_value_data 가 센서에 추가되면 value=4 조건을 더해 kill 로 올린다.",
+      "when": [
+        [
+          { "field": "registry_operation", "op": "equals", "value": "set_value" },
+          { "field": "registry_key", "op": "contains", "value": ["\\services\\vss", "\\services\\swprv", "\\services\\wbengine", "\\services\\sdrsvc", "\\services\\windefend", "\\services\\pawsensor", "\\services\\pawdrv"] },
+          { "field": "registry_value", "op": "equals", "value": "Start" }
+        ]
+      ],
+      "unless": [
+        [ { "field": "image_path", "op": "endswith", "value": ["\\services.exe", "\\msiexec.exe", "\\trustedinstaller.exe", "\\tiworker.exe", "\\pawprintsensorsetup.exe"] } ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0126",
+      "name": "흔적 삭제 (USN 저널 삭제 / 여유 공간 덮어쓰기)",
+      "level": "high",
+      "confidence": 80,
+      "technique": "T1070.004",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\fsutil.exe" },
+          { "field": "command_line", "op": "contains", "value": ["usn", "deletejournal"], "match": "all" }
+        ],
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\cipher.exe" },
+          { "field": "command_line", "op": "contains", "value": "/w:" }
+        ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0040",
+      "name": "Windows 이벤트 로그 삭제",
+      "level": "high",
+      "confidence": 90,
+      "technique": "T1070.001",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\wevtutil.exe" },
+          { "field": "command_line", "op": "contains", "value": [" cl ", " clear-log "] }
+        ],
+        [
+          { "field": "command_line", "op": "contains", "value": ["clear-eventlog", "remove-eventlog", "cleareventlog", "limit-eventlog"] }
+        ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0041",
+      "name": "보안 도구(Defender) 무력화 시도",
+      "level": "high",
+      "confidence": 85,
+      "technique": "T1562.001",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "command_line", "op": "contains", "value": ["-disablerealtimemonitoring", "-disablebehaviormonitoring", "-disableioavprotection", "-disablescriptscanning", "-disableintrusionpreventionsystem", "-exclusionpath", "-exclusionprocess", "-exclusionextension", "-mapsreporting 0", "-submitsamplesconsent 2"] }
+        ],
+        [
+          { "field": "command_line", "op": "contains", "value": ["stop windefend", "config windefend start= disabled", "stop-service windefend", "delete windefend", "stop sense", "stop msmpsvc", "stop wscsvc"] }
+        ],
+        [
+          { "field": "command_line", "op": "contains", "value": ["disableantispyware", "disableantivirus", "\\windows defender\\real-time protection", "tamperprotection"] }
+        ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0010",
+      "name": "인코딩된 PowerShell 실행",
+      "level": "high",
+      "confidence": 80,
+      "technique": "T1059.001",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": ["\\powershell.exe", "\\pwsh.exe"] },
+          { "field": "command_line", "op": "contains", "value": ["-enc", "-encodedcommand", "frombase64string", " -e ", " -ec ", " jab", " sqbfafga", " aqblahga", " suvyi", " awv4i"] }
+        ]
+      ],
+      "unless": [
+        [ { "field": "command_line", "op": "contains", "value": "-executionpolicy remotesigned " } ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0011",
+      "name": "PowerShell 원격 다운로드 크래들",
+      "level": "high",
+      "confidence": 85,
+      "technique": "T1059.001",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": ["\\powershell.exe", "\\pwsh.exe"] },
+          { "field": "command_line", "op": "contains", "value": ["net.webclient", "downloadstring", "downloadfile", "downloaddata", "invoke-webrequest", "iwr ", "invoke-restmethod", "irm ", "start-bitstransfer"] },
+          { "field": "command_line", "op": "contains", "value": ["iex", "invoke-expression", "-w hidden", "-windowstyle hidden", "-nop", "-noprofile"] }
+        ]
+      ],
+      "unless": [
+        [ { "field": "command_line", "op": "contains", "value": ["chocolatey.org/install.ps1", "community.chocolatey.org"] } ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0013",
+      "name": "mshta.exe 원격/인라인 스크립트 실행",
+      "level": "high",
+      "confidence": 85,
+      "technique": "T1218.005",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\mshta.exe" },
+          { "field": "command_line", "op": "contains", "value": ["http://", "https://", "javascript:", "vbscript:", ".hta", "about:"] }
+        ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0017",
+      "name": "Regsvr32 원격 스크립트릿 실행 (Squiblydoo)",
+      "level": "high",
+      "confidence": 90,
+      "technique": "T1218.010",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\regsvr32.exe" },
+          { "field": "command_line", "op": "contains", "value": ["/i:http", "/i:ftp", "/i:\\\\", "scrobj.dll", ".sct"] }
+        ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0001",
+      "name": "Office 애플리케이션이 스크립트 인터프리터를 생성",
+      "level": "high",
+      "confidence": 90,
+      "technique": "T1566.001",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "parent_image_path", "op": "endswith", "value": ["\\winword.exe", "\\excel.exe", "\\powerpnt.exe", "\\outlook.exe", "\\mspub.exe", "\\visio.exe", "\\onenote.exe"] },
+          { "field": "image_path", "op": "endswith", "value": ["\\cmd.exe", "\\powershell.exe", "\\pwsh.exe", "\\wscript.exe", "\\cscript.exe", "\\mshta.exe", "\\regsvr32.exe", "\\rundll32.exe"] }
+        ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0002",
+      "name": "Office 애플리케이션이 LOLBin 다운로더를 생성",
+      "level": "high",
+      "confidence": 90,
+      "technique": "T1204.002",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "parent_image_path", "op": "endswith", "value": ["\\winword.exe", "\\excel.exe", "\\powerpnt.exe", "\\outlook.exe", "\\mspub.exe", "\\visio.exe", "\\onenote.exe"] },
+          { "field": "image_path", "op": "endswith", "value": ["\\certutil.exe", "\\bitsadmin.exe", "\\curl.exe", "\\wget.exe", "\\msiexec.exe", "\\certreq.exe"] }
+        ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0004",
+      "name": "첨부파일/임시 경로에서 HTA·JS·VBS 스크립트 실행",
+      "level": "high",
+      "confidence": 85,
+      "technique": "T1566.001",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": ["\\mshta.exe", "\\wscript.exe", "\\cscript.exe"] },
+          { "field": "command_line", "op": "contains", "value": ["\\temp\\", "\\inetcache\\", "\\downloads\\", "\\outlook\\", "\\temporary internet files\\", "\\appdata\\local\\packages\\"] },
+          { "field": "command_line", "op": "contains", "value": [".hta", ".js", ".jse", ".vbs", ".vbe", ".wsf", ".wsh"] }
+        ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0062",
+      "name": "SAM/SYSTEM/SECURITY 레지스트리 하이브 저장",
+      "level": "high",
+      "confidence": 90,
+      "technique": "T1003.002",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\reg.exe" },
+          { "field": "command_line", "op": "contains", "value": [" save ", " export "] },
+          { "field": "command_line", "op": "contains", "value": ["hklm\\sam", "hklm\\system", "hklm\\security", "hkey_local_machine\\sam", "hkey_local_machine\\system", "hkey_local_machine\\security"] }
+        ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0043",
+      "name": "certutil 원격 다운로드/디코드",
+      "level": "high",
+      "confidence": 70,
+      "technique": "T1105",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\certutil.exe" },
+          { "field": "command_line", "op": "contains", "value": ["urlcache", "verifyctl", "-f http", "-f ftp", "-split", "-decode", "-encode", "decodehex", "encodehex"] }
+        ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0030",
+      "name": "UAC 우회 (fodhelper / eventvwr / computerdefaults / sdclt)",
+      "level": "high",
+      "confidence": 85,
+      "technique": "T1548.002",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "parent_image_path", "op": "endswith", "value": ["\\fodhelper.exe", "\\eventvwr.exe", "\\computerdefaults.exe", "\\sdclt.exe", "\\slui.exe", "\\wsreset.exe", "\\compmgmtlauncher.exe"] },
+          { "field": "image_path", "op": "endswith", "value": ["\\cmd.exe", "\\powershell.exe", "\\pwsh.exe", "\\mshta.exe", "\\rundll32.exe", "\\wscript.exe", "\\cscript.exe", "\\regsvr32.exe"] }
+        ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0080",
+      "name": "PsExec 유형 서비스 실행",
+      "level": "high",
+      "confidence": 85,
+      "technique": "T1021.002",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": ["\\psexesvc.exe", "\\paexec.exe", "\\remcomsvc.exe", "\\csexecsvc.exe"] }
+        ],
+        [
+          { "field": "parent_image_path", "op": "endswith", "value": ["\\psexesvc.exe", "\\paexec.exe", "\\remcomsvc.exe", "\\csexecsvc.exe"] },
+          { "field": "image_path", "op": "endswith", "value": ["\\cmd.exe", "\\powershell.exe", "\\pwsh.exe"] }
+        ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0081",
+      "name": "WMI 원격 프로세스 생성 (wmic /node)",
+      "level": "high",
+      "confidence": 85,
+      "technique": "T1047",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": "\\wmic.exe" },
+          { "field": "command_line", "op": "contains", "value": ["/node:", "process", "call", "create"], "match": "all" }
+        ],
+        [
+          { "field": "command_line", "op": "contains", "value": ["invoke-wmimethod", "-computername", "win32_process"], "match": "all" }
+        ],
+        [
+          { "field": "command_line", "op": "contains", "value": ["invoke-cimmethod", "-computername", "win32_process"], "match": "all" }
+        ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0076",
+      "name": "AD 대량 열거 (BloodHound/ADFind)",
+      "level": "high",
+      "confidence": 80,
+      "technique": "T1087.002",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "image_path", "op": "endswith", "value": ["\\sharphound.exe", "\\azurehound.exe", "\\adfind.exe", "\\bloodhound.exe", "\\soaphound.exe"] }
+        ],
+        [
+          { "field": "command_line", "op": "contains", "value": ["sharphound", "invoke-bloodhound", "azurehound", "soaphound", "adfind.exe", "--collectionmethods", "-collectionmethod", "invoke-aclscanner", "get-domainuser", "get-netuser", "find-localadminaccess", "invoke-usershunter", "get-domaintrust"] }
+        ],
+        [
+          { "field": "command_line", "op": "contains", "value": ["-f ", "objectcategory="], "match": "all" }
+        ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0104",
+      "name": "웹셸 자식 프로세스",
+      "level": "high",
+      "confidence": 85,
+      "technique": "T1505.003",
+      "event_type": "process_create",
+      "when": [
+        [
+          { "field": "parent_image_path", "op": "endswith", "value": ["\\w3wp.exe", "\\httpd.exe", "\\nginx.exe", "\\php-cgi.exe", "\\php.exe", "\\caddy.exe"] },
+          { "field": "image_path", "op": "endswith", "value": ["\\cmd.exe", "\\powershell.exe", "\\pwsh.exe", "\\whoami.exe", "\\net.exe", "\\net1.exe", "\\ipconfig.exe", "\\systeminfo.exe", "\\tasklist.exe", "\\hostname.exe", "\\quser.exe", "\\nltest.exe", "\\arp.exe", "\\wscript.exe", "\\cscript.exe", "\\mshta.exe", "\\rundll32.exe", "\\regsvr32.exe", "\\certutil.exe", "\\bitsadmin.exe", "\\wmic.exe", "\\schtasks.exe", "\\sc.exe", "\\vssadmin.exe", "\\curl.exe"] }
+        ],
+        [
+          { "field": "parent_image_path", "op": "contains", "value": "\\tomcat" },
+          { "field": "image_path", "op": "endswith", "value": ["\\cmd.exe", "\\powershell.exe", "\\pwsh.exe", "\\whoami.exe", "\\net.exe", "\\net1.exe", "\\wscript.exe", "\\cscript.exe", "\\mshta.exe", "\\rundll32.exe", "\\regsvr32.exe", "\\certutil.exe", "\\bitsadmin.exe", "\\wmic.exe", "\\schtasks.exe", "\\sc.exe", "\\vssadmin.exe", "\\curl.exe"] }
+        ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0020",
+      "name": "Run/RunOnce 레지스트리 자동 실행 키 설정",
+      "level": "high",
+      "confidence": 70,
+      "technique": "T1547.001",
+      "event_type": "registry_event",
+      "when": [
+        [
+          { "field": "registry_operation", "op": "equals", "value": ["set_value", "create_key"] },
+          { "field": "registry_key", "op": "contains", "value": ["\\currentversion\\run", "\\currentversion\\runonce", "\\currentversion\\policies\\explorer\\run", "\\currentversion\\explorer\\shell folders", "\\currentversion\\explorer\\user shell folders"] }
+        ]
+      ],
+      "unless": [
+        [ { "field": "image_path", "op": "startswith", "value": ["c:\\program files\\", "c:\\program files (x86)\\"] } ],
+        [ { "field": "image_path", "op": "endswith", "value": ["\\msiexec.exe", "\\tiworker.exe", "\\svchost.exe", "\\explorer.exe"] } ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-R-0026",
+      "name": "IFEO Debugger 설정",
+      "level": "high",
+      "confidence": 80,
+      "technique": "T1546.012",
+      "event_type": "registry_event",
+      "when": [
+        [
+          { "field": "registry_operation", "op": "equals", "value": "set_value" },
+          { "field": "registry_key", "op": "contains", "value": ["\\image file execution options\\", "\\silentprocessexit\\"] },
+          { "field": "registry_value", "op": "equals", "value": ["Debugger", "MonitorProcess"] }
+        ]
+      ],
+      "unless": [
+        [ { "field": "image_path", "op": "endswith", "value": ["\\msiexec.exe", "\\tiworker.exe", "\\devenv.exe", "\\vsjitdebugger.exe"] } ]
+      ],
+      "local": { "mode": "tag" }
+    },
+
+    {
+      "id": "PAW-C-0001",
+      "name": "[수집 승격] 의심 경로·미서명 모듈 로드",
+      "level": "informational",
+      "technique": "T1574",
+      "event_type": "image_load",
+      "when": [
+        [ { "field": "module_path", "op": "contains", "value": ["\\temp\\", "\\appdata\\", "\\users\\public\\"] } ],
+        [ { "field": "signature_status", "op": "equals", "value": ["unsigned", "distrusted", "expired", "revoked", "error"] } ]
+      ],
+      "local": { "mode": "collect" }
+    },
+
+    {
+      "id": "PAW-C-0002",
+      "name": "[수집 승격] 드라이버 로드",
+      "level": "informational",
+      "technique": "T1547.006",
+      "event_type": "image_load",
+      "when": [
+        [ { "field": "module_path", "op": "endswith", "value": ".sys" } ]
+      ],
+      "local": { "mode": "collect" }
+    },
+
+    {
+      "id": "PAW-C-0003",
+      "name": "[수집 승격] 실행 계열 파일 생성·이름변경",
+      "level": "informational",
+      "technique": "T1105",
+      "event_type": "file_event",
+      "when": [
+        [
+          { "field": "file_operation", "op": "equals", "value": ["create", "rename"] },
+          { "field": "file_path", "op": "endswith", "value": [".exe", ".dll", ".sys", ".ps1", ".bat", ".cmd", ".vbs", ".js", ".jse", ".wsf", ".hta", ".scr"] }
+        ]
+      ],
+      "local": { "mode": "collect" }
+    },
+
+    {
+      "id": "PAW-C-0004",
+      "name": "[수집 승격] 원격 스레드 생성",
+      "level": "informational",
+      "technique": "T1055",
+      "event_type": "thread_create",
+      "when": [
+        [ { "field": "event_type", "op": "equals", "value": "thread_create" } ]
+      ],
+      "local": { "mode": "collect" }
+    },
+
+    {
+      "id": "PAW-C-0005",
+      "name": "[수집 승격] 시작 폴더 파일 쓰기 (서버 PAW-R-0024 지원)",
+      "level": "informational",
+      "technique": "T1547.001",
+      "event_type": "file_event",
+      "when": [
+        [
+          { "field": "file_operation", "op": "equals", "value": ["create", "write", "rename"] },
+          { "field": "file_path", "op": "contains", "value": "\\start menu\\programs\\startup\\" }
+        ]
+      ],
+      "local": { "mode": "collect" }
+    },
+
+    {
+      "id": "PAW-C-0006",
+      "name": "[수집 승격] 접근성 바이너리 파일 교체 (서버 PAW-R-0027 지원)",
+      "level": "informational",
+      "technique": "T1546.008",
+      "event_type": "file_event",
+      "when": [
+        [
+          { "field": "file_operation", "op": "equals", "value": ["create", "write", "rename"] },
+          { "field": "file_path", "op": "contains", "value": "\\system32\\" },
+          { "field": "file_path", "op": "endswith", "value": ["\\sethc.exe", "\\utilman.exe", "\\osk.exe", "\\narrator.exe", "\\magnify.exe", "\\displayswitch.exe", "\\atbroker.exe"] }
+        ]
+      ],
+      "local": { "mode": "collect" }
+    },
+
+    {
+      "id": "PAW-C-0007",
+      "name": "[수집 승격] 관리 공유 파일 쓰기 (서버 PAW-R-0084 지원)",
+      "level": "informational",
+      "technique": "T1570",
+      "event_type": "file_event",
+      "when": [
+        [
+          { "field": "file_operation", "op": "equals", "value": ["create", "write", "rename"] },
+          { "field": "file_path", "op": "contains", "value": ["\\admin$\\", "\\c$\\", "\\d$\\"] }
+        ]
+      ],
+      "local": { "mode": "collect" }
+    },
+
+    {
+      "id": "PAW-C-0008",
+      "name": "[수집 승격] 랜섬 지표 파일 이벤트 (서버 PAW-R-0123 지원)",
+      "level": "informational",
+      "technique": "T1486",
+      "event_type": "file_event",
+      "when": [
+        [
+          { "field": "file_operation", "op": "equals", "value": "rename" },
+          { "field": "file_path", "op": "endswith", "value": [".locked", ".encrypted", ".encrypt", ".crypted", ".crypt", ".cryp1", ".lockbit", ".abcd", ".akira", ".conti", ".ryk", ".ryuk", ".wncry", ".wcry", ".blackbasta", ".basta", ".play", ".royal", ".hive", ".clop", ".cl0p", ".revil", ".sodinokibi", ".maze", ".egregor", ".darkside", ".blackcat", ".alphv", ".phobos", ".dharma", ".makop", ".medusa", ".8base", ".qilin", ".rhysida"] }
+        ],
+        [
+          { "field": "file_operation", "op": "equals", "value": ["create", "write", "rename"] },
+          { "field": "file_path", "op": "contains", "value": ["how_to_decrypt", "how-to-decrypt", "how to decrypt", "decrypt_instruction", "decrypt-instruction", "restore-my-files", "restore_my_files", "recover-my-files", "recover_my_files", "files_encrypted", "files-encrypted", "ransom_note", "ransom-note", "readme_to_decrypt", "readme-to-decrypt", "read_me_unlock", "read-me-unlock"] }
+        ]
+      ],
+      "local": { "mode": "collect" }
+    },
+
+    {
+      "id": "PAW-C-0009",
+      "name": "[수집 승격] 비시스템 드라이브 파일 쓰기 (서버 PAW-R-0112 지원)",
+      "level": "informational",
+      "technique": "T1052.001",
+      "event_type": "file_event",
+      "when": [
+        [
+          { "field": "file_operation", "op": "equals", "value": ["create", "write"] },
+          { "field": "file_path", "op": "startswith", "value": ["e:\\", "f:\\", "g:\\", "h:\\", "i:\\", "j:\\", "k:\\", "l:\\", "m:\\", "n:\\", "o:\\", "p:\\", "q:\\", "r:\\", "s:\\", "t:\\", "u:\\", "v:\\", "w:\\", "x:\\", "y:\\", "z:\\"] }
+        ]
+      ],
+      "unless": [
+        [ { "field": "image_path", "op": "endswith", "value": ["\\robocopy.exe", "\\xcopy.exe", "\\wbengine.exe", "\\msiexec.exe", "\\svchost.exe"] } ]
+      ],
+      "local": { "mode": "collect" }
+    }
+  ]
+}
