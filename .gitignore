@@ -1,0 +1,34 @@
+# 빌드 산출물
+/dist/
+*.exe
+*.sys
+*.obj
+*.pdb
+
+# Go
+server/pkg/protogen/   # buf 생성물 (재생성 가능)
+
+# C++ / WDK
+agent/**/x64/
+agent/**/Debug/
+agent/**/Release/
+*.cer
+
+# 환경/비밀
+deploy/.env
+.claude/settings.local.json
+*.pem
+*.key
+*.crt
+
+# 에디터/OS
+.vs/
+.idea/
+.DS_Store
+Thumbs.db
+
+# CMake 빌드 트리(서비스)
+/build/
+
+# 외부 벤더 소스(용량 큰 amalgamation) - agent/third_party/README.md 참고
+agent/third_party/sqlite/
