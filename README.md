@@ -35,6 +35,8 @@ go run ./cmd/pawprint -addr :8080 -console ..\prototype\server-ui.html   # 콘�
 # 다른 창에서
 go run ./cmd/refagent -server http://localhost:8080 -host FIN-PC-012
 ```
+호스트 3대에 걸친 침해 시나리오(악성 문서 → 자격 증명 탈취 → 측면 이동 → 랜섬웨어)를 통째로 재생하려면 `scripts\demo-scenario.ps1 -Server http://localhost:8080` 을 쓴다. 이벤트 36건으로 탐지 30건·위협 14건이 만들어진다(문서의 스크린샷이 이 상태다).
+
 레퍼런스 에이전트가 "Office→PowerShell→드롭→LSASS" 샘플 체인을 업로드하면 서버 로그에 `[DETECTION]` 이 찍히고, `http://localhost:8080/api/detections` · `/api/threats` 로 확인된다. 콘솔에서 대응을 승인하면(또는 `POST /api/commands`) 에이전트 폴링 루프가 명령을 받아 실행 결과를 되돌린다.
 
 ## Ubuntu 배포
