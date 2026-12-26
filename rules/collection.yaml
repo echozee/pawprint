@@ -1,0 +1,101 @@
+# Pawprint 기본 룰팩: Collection (수집, TA0009)
+# 출처: docs/DEFAULT_RULES.md §3.9 (PAW-R-0090 ~ PAW-R-0093)
+# 0091~0093 의 원문 데이터 소스는 api_event(화면 캡처/클립보드/후킹 API 호출)인데 센서가 아직 API 이벤트를 내지 않으므로
+# 프로세스 생성/스크립트 블록의 특징 문자열로 근사하고 test 로 둔다.
+- id: PAW-R-0090
+  name: 암호 보호 아카이브 스테이징
+  description: >-
+    rar/winrar/7-zip 으로 암호(-p/-hp)를 걸어 아카이브를 생성(a 명령)하는 유출 전 데이터 스테이징을 탐지한다.
+    암호 압축은 DLP/콘텐츠 검사를 우회하기 위한 전형적 준비 행위.
+  status: stable
+  level: medium
+  confidence: 60
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_img:
+      image_path|endswith: ['\rar.exe', '\winrar.exe', '\7z.exe', '\7za.exe', '\7zr.exe']
+    selection_add:
+      command_line|contains: [' a ', ' u ']
+    selection_pwd:
+      command_line|contains: [' -p', ' -hp', ' "-p']
+    condition: all of selection_*
+  tags: [attack.collection, attack.t1560.001]
+  fields: [image_path, command_line, parent_image_path, user, hostname]
+  falsepositives:
+    - 정상 백업/압축 작업(사용자 디렉터리 백업, 암호 압축 정책이 있는 조직)
+  references:
+    - https://attack.mitre.org/techniques/T1560/001/
+
+- id: PAW-R-0091
+  name: 화면 캡처 도구
+  description: >-
+    nircmd savescreenshot, psr.exe(문제 단계 레코더) /start, PowerShell CopyFromScreen/Invoke-ScreenCapture 등
+    화면을 캡처하는 명령/스크립트 실행을 탐지한다. 원문의 "화면 캡처 API 반복 호출"은 API 이벤트가 없어 도구명/인자로 근사했다.
+  status: test
+  level: low
+  confidence: 45
+  logsource: { product: windows, category: process_creation }
+  detection:
+    sel_nircmd:
+      image_path|endswith: ['\nircmd.exe', '\nircmdc.exe']
+      command_line|contains: 'savescreenshot'
+    sel_psr:
+      image_path|endswith: '\psr.exe'
+      command_line|contains: '/start'
+    sel_ps:
+      command_line|contains: ['CopyFromScreen', 'Invoke-ScreenCapture', 'Get-Screenshot', 'Invoke-Screenshot', 'Get-TimedScreenshot']
+    condition: 1 of sel_*
+  tags: [attack.collection, attack.t1113]
+  fields: [image_path, command_line, parent_image_path, user, hostname]
+  falsepositives:
+    - 정상 캡처 앱, 기술 지원 과정의 psr.exe 사용
+  references:
+    - https://attack.mitre.org/techniques/T1113/
+
+- id: PAW-R-0092
+  name: 클립보드 수집
+  description: >-
+    PowerShell Get-Clipboard, Invoke-ClipboardMonitor, Clipboard::GetText 등 클립보드 내용을 읽는 명령/스크립트를 탐지한다.
+    원문의 "비정상 프로세스의 클립보드 반복 읽기"는 API 이벤트가 없어 명령줄/스크립트 블록 문자열로 근사했다.
+  status: test
+  level: low
+  confidence: 45
+  logsource: { product: windows, category: any }
+  detection:
+    sel_cmd:
+      event_type: process_create
+      command_line|contains: ['Get-Clipboard', 'Invoke-ClipboardMonitor', 'Clipboard]::GetText', 'GetClipboardData']
+    sel_script:
+      event_type: script_block
+      script_text|contains: ['Get-Clipboard', 'Invoke-ClipboardMonitor', 'Clipboard]::GetText', 'GetClipboardData']
+    condition: 1 of sel_*
+  tags: [attack.collection, attack.t1115]
+  fields: [event_type, image_path, command_line, script_text, user, hostname]
+  falsepositives:
+    - 클립보드 관리자, 자동화 스크립트의 클립보드 사용
+  references:
+    - https://attack.mitre.org/techniques/T1115/
+
+- id: PAW-R-0093
+  name: 키로깅 지표
+  description: >-
+    SetWindowsHookEx(WH_KEYBOARD_LL)/GetAsyncKeyState 를 호출하는 스크립트나 Get-Keystrokes/Invoke-Keylogger 같은
+    공개 키로거 모듈의 실행을 명령줄/스크립트 블록에서 탐지한다. 원문의 "비신뢰 프로세스의 후킹 API 호출"은 API 이벤트가 없어 근사했다.
+  status: test
+  level: medium
+  confidence: 55
+  logsource: { product: windows, category: any }
+  detection:
+    sel_cmd:
+      event_type: process_create
+      command_line|contains: ['SetWindowsHookEx', 'WH_KEYBOARD_LL', 'GetAsyncKeyState', 'Get-Keystrokes', 'Invoke-Keylogger', 'Start-KeyLogger']
+    sel_script:
+      event_type: script_block
+      script_text|contains: ['SetWindowsHookEx', 'WH_KEYBOARD_LL', 'GetAsyncKeyState', 'Get-Keystrokes', 'Invoke-Keylogger', 'Start-KeyLogger']
+    condition: 1 of sel_*
+  tags: [attack.collection, attack.credential-access, attack.t1056.001]
+  fields: [event_type, image_path, command_line, script_text, user, hostname]
+  falsepositives:
+    - 입력기(IME)/매크로 도구/접근성 소프트웨어의 키보드 후킹
+  references:
+    - https://attack.mitre.org/techniques/T1056/001/

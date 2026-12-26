@@ -1,0 +1,200 @@
+# Pawprint 기본 룰팩: Persistence (지속성)
+# 포맷은 docs/DEFAULT_RULES.md §3.3 의 Pawprint/Sigma 호환 스키마를 따른다.
+# ID 는 문서 번호를 그대로 쓴다(기존 PAW-R-0060 Run 키 → PAW-R-0020, PAW-R-0075 예약 작업 → PAW-R-0021).
+- id: PAW-R-0020
+  name: Run/RunOnce 레지스트리 자동 실행 키 설정
+  description: HKLM/HKCU 의 Run/RunOnce 키에 값이 기록되는 자동 실행 영속화를 탐지한다. Program Files 아래 설치 프로그램이 등록하는 경우는 제외한다.
+  status: stable
+  level: high
+  confidence: 70
+  logsource: { product: windows, category: registry_event }
+  detection:
+    selection:
+      registry_operation: ['set_value', 'create_key']
+      registry_key|contains: ['\CurrentVersion\Run', '\CurrentVersion\RunOnce', '\CurrentVersion\Policies\Explorer\Run', '\CurrentVersion\Explorer\Shell Folders', '\CurrentVersion\Explorer\User Shell Folders']
+    filter_installer:
+      image_path|startswith: ['C:\Program Files\', 'C:\Program Files (x86)\']
+    filter_system:
+      image_path|endswith: ['\msiexec.exe', '\TiWorker.exe', '\svchost.exe']
+    condition: selection and not 1 of filter_*
+  tags: [attack.persistence, attack.t1547.001]
+  fields: [host_id, process_guid, image_path, registry_key, registry_value, registry_data, user]
+  falsepositives: [정상 소프트웨어 설치/업데이트의 자동 실행 등록]
+  references: ['https://github.com/SigmaHQ/sigma/tree/master/rules/windows/registry/registry_set']
+
+- id: PAW-R-0021
+  name: 의심스러운 스케줄 작업 생성
+  description: schtasks.exe 로 스크립트 인터프리터 또는 비표준 경로(Temp/AppData/Users\Public)를 실행하는 스케줄 작업을 생성하는 영속화를 탐지한다.
+  status: stable
+  level: medium
+  confidence: 65
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_img:
+      image_path|endswith: '\schtasks.exe'
+      command_line|contains: '/create'
+    selection_susp:
+      command_line|contains: ['powershell', 'pwsh', 'mshta', 'rundll32', 'regsvr32', 'wscript', 'cscript', 'cmd /c', 'cmd.exe /c', '\AppData\', '\Temp\', '\Users\Public\', '\ProgramData\']
+    condition: selection_img and selection_susp
+  tags: [attack.persistence, attack.execution, attack.t1053.005]
+  fields: [host_id, process_guid, image_path, command_line, parent_image_path, user]
+  falsepositives: [IT 운영/소프트웨어 설치의 정상 작업 등록]
+  references: ['https://attack.mitre.org/techniques/T1053/005/']
+
+- id: PAW-R-0022
+  name: 의심스러운 신규 Windows 서비스 설치
+  description: 신규 서비스 설치 이벤트 중 서비스 경로가 Temp/공용 경로이거나 인코딩 PowerShell/셸/PsExec 를 포함하는 경우를 탐지한다. 서비스 설치 텔레메트리(ETW System 7045)는 아직 스캐폴드 단계라 experimental 로 둔다.
+  status: experimental
+  level: high
+  confidence: 65
+  logsource: { product: windows, category: service_install }
+  detection:
+    selection:
+      service_path|contains: ['\Temp\', '\Users\Public\', '\AppData\', '\ProgramData\', 'powershell', '-enc', 'cmd.exe /c', 'cmd /c', 'rundll32', '\\127.0.0.1\', 'PSEXESVC', '\pipe\']
+    condition: selection
+  tags: [attack.persistence, attack.privilege-escalation, attack.lateral-movement, attack.t1543.003]
+  fields: [hostname, service_name, service_path, image_path, user]
+  falsepositives: [정상 소프트웨어/드라이버 설치]
+  references: ['https://github.com/SigmaHQ/sigma/tree/master/rules/windows/builtin/system']
+
+- id: PAW-R-0023
+  name: WMI 이벤트 구독 영속화
+  description: __EventFilter, CommandLineEventConsumer/ActiveScriptEventConsumer, __FilterToConsumerBinding 생성을 통한 WMI 이벤트 구독 영속화를 탐지한다. WMI-Activity 텔레메트리는 스캐폴드 단계라 experimental 로 둔다.
+  status: experimental
+  level: high
+  confidence: 85
+  logsource: { product: windows, category: wmi_activity }
+  detection:
+    selection_consumer:
+      wmi_consumer_type|contains: ['CommandLineEventConsumer', 'ActiveScriptEventConsumer']
+    selection_binding:
+      wmi_operation|contains: ['FilterToConsumerBinding', '__EventFilter', 'EventConsumer']
+    condition: 1 of selection_*
+  tags: [attack.persistence, attack.privilege-escalation, attack.t1546.003]
+  fields: [hostname, wmi_operation, wmi_consumer_type, wmi_destination, image_path, user]
+  falsepositives: [모니터링/관리 소프트웨어의 정상 WMI 구독(알로우리스트)]
+  references: ['https://attack.mitre.org/techniques/T1546/003/']
+
+- id: PAW-R-0024
+  name: 시작 폴더에 실행 파일 투입
+  description: 사용자/공용 시작 프로그램 폴더(Start Menu\Programs\Startup)에 실행 파일·바로가기·스크립트가 생성되는 로그온 자동 실행 영속화를 탐지한다.
+  status: stable
+  level: medium
+  confidence: 65
+  logsource: { product: windows, category: file_event }
+  detection:
+    selection:
+      file_operation: ['create', 'write', 'rename']
+      file_path|contains: '\Start Menu\Programs\Startup\'
+      file_path|endswith: ['.exe', '.lnk', '.vbs', '.vbe', '.js', '.jse', '.bat', '.cmd', '.ps1', '.hta', '.scr', '.dll', '.wsf']
+    filter_installer:
+      image_path|startswith: ['C:\Program Files\', 'C:\Program Files (x86)\']
+    filter_msi:
+      image_path|endswith: ['\msiexec.exe', '\explorer.exe']
+    condition: selection and not 1 of filter_*
+  tags: [attack.persistence, attack.t1547.001]
+  fields: [hostname, file_operation, file_path, image_path, user]
+  falsepositives: [정상 앱이 설치 시 시작 폴더에 바로가기를 만드는 경우, 사용자가 직접 바로가기를 넣는 경우]
+  references: ['https://attack.mitre.org/techniques/T1547/001/']
+
+- id: PAW-R-0025
+  name: 로컬 계정 생성
+  description: net.exe/net1.exe 의 user /add 로 로컬 계정을 생성하는 행위를 탐지한다. 공격자의 백도어 계정 생성 지표이다.
+  status: stable
+  level: medium
+  confidence: 70
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection:
+      image_path|endswith: ['\net.exe', '\net1.exe']
+      command_line|contains: ' user '
+      command_line|re: '/ad(d)?(\s|$)'
+    condition: selection
+  tags: [attack.persistence, attack.t1136.001]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [IT 운영의 계정 생성 스크립트]
+  references: ['https://attack.mitre.org/techniques/T1136/001/']
+
+- id: PAW-R-0026
+  name: IFEO Debugger 설정
+  description: Image File Execution Options 하위 키의 Debugger 값(또는 SilentProcessExit 의 MonitorProcess)을 설정해 특정 실행 파일 실행 시 임의 프로그램이 대신 실행되게 하는 영속화를 탐지한다.
+  status: stable
+  level: high
+  confidence: 80
+  logsource: { product: windows, category: registry_event }
+  detection:
+    selection:
+      registry_operation: 'set_value'
+      registry_key|contains: ['\Image File Execution Options\', '\SilentProcessExit\']
+      registry_value: ['Debugger', 'MonitorProcess']
+    filter_debugger:
+      registry_data|contains: ['\vsjitdebugger.exe', '\Program Files\', '\Program Files (x86)\', '\dnSpy', '\windbg']
+    condition: selection and not filter_debugger
+  tags: [attack.persistence, attack.privilege-escalation, attack.t1546.012]
+  fields: [hostname, registry_key, registry_value, registry_data, image_path, user]
+  falsepositives: [Visual Studio 등 디버깅 도구의 JIT 디버거 등록]
+  references: ['https://attack.mitre.org/techniques/T1546/012/']
+
+- id: PAW-R-0027
+  name: 접근성 기능 하이재킹 (sethc/utilman)
+  description: 로그온 화면에서 SYSTEM 권한으로 실행되는 접근성 바이너리(sethc, utilman, osk, narrator, magnify 등)를 System32 에서 교체하거나 IFEO Debugger 로 다른 프로그램을 지정하는 행위를 탐지한다. 파일·레지스트리 두 이벤트 유형을 함께 보기 위해 category any 를 쓴다.
+  status: stable
+  level: high
+  confidence: 85
+  logsource: { product: windows, category: any }
+  detection:
+    selection_file:
+      event_type: 'file_event'
+      file_operation: ['create', 'write', 'rename']
+      file_path|contains: '\System32\'
+      file_path|endswith: ['\sethc.exe', '\utilman.exe', '\osk.exe', '\narrator.exe', '\magnify.exe', '\displayswitch.exe', '\atbroker.exe']
+    selection_reg:
+      event_type: 'registry_event'
+      registry_key|contains: ['Image File Execution Options\sethc.exe', 'Image File Execution Options\utilman.exe', 'Image File Execution Options\osk.exe', 'Image File Execution Options\narrator.exe', 'Image File Execution Options\magnify.exe', 'Image File Execution Options\displayswitch.exe', 'Image File Execution Options\atbroker.exe']
+      registry_value: 'Debugger'
+    filter_update:
+      image_path|endswith: ['\TiWorker.exe', '\TrustedInstaller.exe', '\poqexec.exe', '\wuauclt.exe']
+    condition: 1 of selection_* and not filter_update
+  tags: [attack.persistence, attack.privilege-escalation, attack.t1546.008]
+  fields: [hostname, event_type, file_path, registry_key, registry_data, image_path, user]
+  falsepositives: [거의 없음(Windows 업데이트의 서비싱은 TrustedInstaller 로 제외)]
+  references: ['https://attack.mitre.org/techniques/T1546/008/']
+
+- id: PAW-R-0028
+  name: Netsh 헬퍼 DLL 등록
+  description: netsh.exe add helper 로 임의 DLL 을 헬퍼로 등록해 netsh 실행 시마다 로드되게 하는 영속화를 탐지한다.
+  status: stable
+  level: medium
+  confidence: 85
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection:
+      image_path|endswith: '\netsh.exe'
+      command_line|contains: 'add helper'
+    condition: selection
+  tags: [attack.persistence, attack.privilege-escalation, attack.t1546.007]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [거의 없음]
+  references: ['https://attack.mitre.org/techniques/T1546/007/']
+
+- id: PAW-R-0029
+  name: BITS 작업 영속화
+  description: bitsadmin 의 SetNotifyCmdLine 으로 전송 완료 시 임의 명령을 실행하게 하거나, 재시도 지연/타임아웃을 조정해 작업을 장기 유지하는 BITS 기반 영속화를 탐지한다.
+  status: stable
+  level: medium
+  confidence: 75
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_img:
+      image_path|endswith: '\bitsadmin.exe'
+    selection_notify:
+      command_line|contains: ['/SetNotifyCmdLine', '/SetNotifyFlags']
+    selection_longlived:
+      command_line|contains: ['/SetMinRetryDelay', '/SetNoProgressTimeout', '/SetRetryTimeout']
+    selection_ps:
+      command_line|contains: ['-NotifyCmdLine', 'Set-BitsTransfer']
+    condition: (selection_img and (selection_notify or selection_longlived)) or selection_ps
+  tags: [attack.persistence, attack.defense-evasion, attack.t1197]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [소프트웨어 업데이트 에이전트의 BITS 사용]
+  references: ['https://attack.mitre.org/techniques/T1197/']

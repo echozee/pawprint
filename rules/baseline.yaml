@@ -1,0 +1,128 @@
+# Pawprint 베이스라인 룰팩 (kind: baseline)
+# 출처: server/internal/detect/detect.go 의 PAW-B-0001 ~ PAW-B-0006 코드 내장 룰을 YAML 로 이관.
+# 베이스라인 룰은 위협 점수/리스크에 반영되지 않고 활동 타임라인(조사용)에만 기록된다. 따라서 level 은 항상 info.
+# category 는 타임라인 분류용(persistence / lateral / c2 / defense-evasion).
+# service_install / scheduled_task / auth_logon / dns_query 는 ETW 스캐폴드 단계라 아직 이벤트가 오지 않지만,
+# 이벤트 유형 일치만 보는 룰이라 오탐 비용이 없으므로 Go 코드와 동일하게 stable 로 유지한다.
+- id: PAW-B-0001
+  name: 서비스 설치
+  description: 새 Windows 서비스 설치(ETW System 7045 상당)를 타임라인에 기록한다. 지속성 조사 시 기준 활동.
+  status: stable
+  level: info
+  kind: baseline
+  category: persistence
+  confidence: 100
+  logsource: { product: windows, category: service_install }
+  detection:
+    selection:
+      event_type: service_install
+    condition: selection
+  tags: [attack.persistence, attack.t1543.003]
+  fields: [service_name, service_path, image_path, user, hostname]
+  falsepositives:
+    - 정상 소프트웨어 설치(베이스라인이므로 경보 아님)
+
+- id: PAW-B-0002
+  name: 예약 작업 생성
+  description: 예약 작업 생성/등록(ETW TaskScheduler 상당)을 타임라인에 기록한다. 지속성 조사 시 기준 활동.
+  status: stable
+  level: info
+  kind: baseline
+  category: persistence
+  confidence: 100
+  logsource: { product: windows, category: scheduled_task }
+  detection:
+    selection:
+      event_type: scheduled_task
+    condition: selection
+  tags: [attack.persistence, attack.execution, attack.t1053.005]
+  fields: [task_name, task_command, image_path, user, hostname]
+  falsepositives:
+    - 정상 소프트웨어/업데이트의 작업 등록(베이스라인이므로 경보 아님)
+
+- id: PAW-B-0003
+  name: 원격 로그온(RDP)
+  description: 로그온 유형 10(RemoteInteractive) 성공 로그온을 타임라인에 기록한다. 측면 이동 조사 시 기준 활동.
+  status: stable
+  level: info
+  kind: baseline
+  category: lateral
+  confidence: 100
+  logsource: { product: windows, category: auth_logon }
+  detection:
+    selection:
+      event_type: auth_logon
+      logon_type: 10
+    condition: selection
+  tags: [attack.lateral-movement, attack.t1021.001]
+  fields: [logon_type, src_host, target_user, user, hostname]
+  falsepositives:
+    - 정상 원격 데스크톱 사용(베이스라인이므로 경보 아님)
+
+- id: PAW-B-0004
+  name: 새 커널 드라이버 로드
+  description: >-
+    서명이 없거나(unsigned) 신뢰되지 않는 서명자(distrusted)의 .sys 드라이버 로드를 타임라인에 기록한다.
+    Go 코드는 image_path 의 .sys 접미사를 확인했으나 image_load 이벤트의 모듈 경로는 module_path 이므로 두 필드를 모두 본다.
+  status: stable
+  level: info
+  kind: baseline
+  category: persistence
+  confidence: 100
+  logsource: { product: windows, category: image_load }
+  detection:
+    sel_module:
+      module_path|endswith: '.sys'
+    sel_image:
+      image_path|endswith: '.sys'
+    sig:
+      signature_status: ['unsigned', 'distrusted']
+    condition: 1 of sel_* and sig
+  tags: [attack.persistence, attack.privilege-escalation, attack.t1543.003, attack.t1014]
+  fields: [module_path, image_path, signature_status, sha256, hostname]
+  falsepositives:
+    - 테스트 서명 드라이버, 서명 검증이 아직 끝나지 않은(unchecked) 경우는 제외됨
+
+- id: PAW-B-0005
+  name: 원격 스레드 생성
+  description: >-
+    다른 프로세스에 스레드를 생성하는 행위(CreateRemoteThread 계열)를 타임라인에 기록한다.
+    센서는 생성자 != 대상인 경우에만 thread_create 를 보내므로 source_pid != target_pid 비교는 불필요하다.
+    Go 내장 룰 운용 결과 노이즈의 100% 가 System(pid 4) 커널 스레드(작업자 스레드 생성)였으므로 System 을 제외하고,
+    세션 관리 과정에서 정상적으로 원격 스레드를 만드는 csrss/wininit/services 도 제외한다.
+  status: stable
+  level: info
+  kind: baseline
+  category: defense-evasion
+  confidence: 100
+  logsource: { product: windows, category: thread_create }
+  detection:
+    selection:
+      event_type: thread_create
+    filter_system:
+      image_path: ['System']
+    filter_known:
+      image_path|endswith: ['\csrss.exe', '\wininit.exe', '\services.exe']
+    condition: selection and not filter_system and not filter_known
+  tags: [attack.defense-evasion, attack.privilege-escalation, attack.t1055]
+  fields: [image_path, target_image, source_pid, target_pid, new_thread_id, user, hostname]
+  falsepositives:
+    - 디버거, 보안 제품, 접근성 도구의 정상 스레드 주입(베이스라인이므로 경보 아님)
+
+- id: PAW-B-0006
+  name: DNS 질의
+  description: DNS 질의(ETW DNS-Client 상당)를 타임라인에 기록한다. C2/유출 조사 시 목적지 도메인 기준 활동.
+  status: stable
+  level: info
+  kind: baseline
+  category: c2
+  confidence: 100
+  logsource: { product: windows, category: dns_query }
+  detection:
+    selection:
+      event_type: dns_query
+    condition: selection
+  tags: [attack.command-and-control, attack.t1071.004]
+  fields: [domain, image_path, user, hostname]
+  falsepositives:
+    - 모든 정상 DNS 질의(베이스라인이므로 경보 아님)

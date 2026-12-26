@@ -1,0 +1,78 @@
+# Pawprint 기본 룰팩: Initial Access (초기 침투)
+# 포맷은 docs/DEFAULT_RULES.md §3.1 의 Pawprint/Sigma 호환 스키마를 따른다.
+# 필드명은 서버 contract JSON 이름(image_path, command_line, parent_image_path ...)을 그대로 쓴다.
+- id: PAW-R-0001
+  name: Office 애플리케이션이 스크립트 인터프리터를 생성
+  description: Word/Excel/PowerPoint/Outlook 등 Office 프로세스가 명령 셸 또는 스크립트 인터프리터를 자식 프로세스로 생성하는 매크로 기반 초기 침투 패턴을 탐지한다.
+  status: stable
+  level: high
+  confidence: 90
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_parent:
+      parent_image_path|endswith: ['\winword.exe', '\excel.exe', '\powerpnt.exe', '\outlook.exe', '\mspub.exe', '\visio.exe', '\onenote.exe']
+    selection_child:
+      image_path|endswith: ['\cmd.exe', '\powershell.exe', '\pwsh.exe', '\wscript.exe', '\cscript.exe', '\mshta.exe', '\regsvr32.exe', '\rundll32.exe']
+    condition: selection_parent and selection_child
+  tags: [attack.initial-access, attack.execution, attack.t1566.001, attack.t1204.002, attack.t1059]
+  fields: [hostname, parent_image_path, image_path, command_line, user]
+  falsepositives: [매크로를 사용하는 사내 업무 자동화 문서(알로우리스트로 예외 처리)]
+  references: ['https://github.com/SigmaHQ/sigma/tree/master/rules/windows/process_creation']
+
+- id: PAW-R-0002
+  name: Office 애플리케이션이 LOLBin 다운로더를 생성
+  description: Office 프로세스가 certutil/bitsadmin/mshta/curl 등 다운로드 가능한 신뢰 바이너리(LOLBin)를 자식으로 생성하는 행위를 탐지한다. 악성 문서가 2차 페이로드를 받는 전형적 패턴이다.
+  status: stable
+  level: high
+  confidence: 90
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_parent:
+      parent_image_path|endswith: ['\winword.exe', '\excel.exe', '\powerpnt.exe', '\outlook.exe', '\mspub.exe', '\visio.exe', '\onenote.exe']
+    selection_child:
+      image_path|endswith: ['\certutil.exe', '\bitsadmin.exe', '\mshta.exe', '\curl.exe', '\wget.exe', '\msiexec.exe', '\regsvr32.exe', '\certreq.exe']
+    condition: selection_parent and selection_child
+  tags: [attack.initial-access, attack.execution, attack.t1204.002, attack.t1105]
+  fields: [hostname, parent_image_path, image_path, command_line, user]
+  falsepositives: [거의 없음]
+  references: ['https://lolbas-project.github.io/']
+
+- id: PAW-R-0003
+  name: 브라우저/메일 클라이언트가 다운로드 폴더의 실행 파일을 실행
+  description: 브라우저 또는 메일 클라이언트를 부모로 하여 사용자 Downloads 폴더(또는 Outlook 첨부 캐시)의 실행 파일이 실행되는 사용자 실행(User Execution) 패턴을 탐지한다. 파일 생성 시각은 단일 이벤트에서 볼 수 없어 경로 조건만 사용한다.
+  status: stable
+  level: medium
+  confidence: 60
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_parent:
+      parent_image_path|endswith: ['\chrome.exe', '\msedge.exe', '\firefox.exe', '\brave.exe', '\opera.exe', '\iexplore.exe', '\outlook.exe', '\thunderbird.exe', '\whale.exe']
+    selection_path:
+      image_path|contains: ['\Downloads\', '\INetCache\', '\Outlook\', '\Temporary Internet Files\']
+    selection_ext:
+      image_path|endswith: ['.exe', '.scr', '.com', '.pif', '.bat', '.cmd']
+    condition: selection_parent and selection_path and selection_ext
+  tags: [attack.initial-access, attack.execution, attack.t1204.002]
+  fields: [hostname, parent_image_path, image_path, command_line, signature_status, user]
+  falsepositives: [사용자가 직접 내려받은 정상 설치 프로그램(서명자 알로우리스트로 억제)]
+  references: ['https://attack.mitre.org/techniques/T1204/002/']
+
+- id: PAW-R-0004
+  name: 첨부파일/임시 경로에서 HTA·JS·VBS 스크립트 실행
+  description: mshta/wscript/cscript 가 Temp·INetCache·Downloads·Outlook 첨부 캐시 등 임시 경로의 스크립트 파일(.hta/.js/.vbs/.wsf 등)을 실행하는 피싱 첨부 실행을 탐지한다.
+  status: stable
+  level: high
+  confidence: 85
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_img:
+      image_path|endswith: ['\mshta.exe', '\wscript.exe', '\cscript.exe']
+    selection_path:
+      command_line|contains: ['\Temp\', '\INetCache\', '\Downloads\', '\Outlook\', '\Temporary Internet Files\', '\AppData\Local\Packages\']
+    selection_ext:
+      command_line|contains: ['.hta', '.js', '.jse', '.vbs', '.vbe', '.wsf', '.wsh']
+    condition: selection_img and selection_path and selection_ext
+  tags: [attack.initial-access, attack.execution, attack.t1566.001, attack.t1059.005, attack.t1059.007]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [거의 없음]
+  references: ['https://attack.mitre.org/techniques/T1566/001/']

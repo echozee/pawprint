@@ -1,0 +1,188 @@
+# Pawprint 기본 룰팩: Lateral Movement (측면 이동, TA0008)
+# 출처: docs/DEFAULT_RULES.md §3.8 (PAW-R-0080 ~ PAW-R-0086)
+# 호스트 간 상관(A outbound ↔ B inbound)은 §4 Pawprint-C-0002 담당이며 여기서는 단일 이벤트 지표만 다룬다.
+- id: PAW-R-0080
+  name: PsExec 유형 서비스 실행
+  description: >-
+    PsExec 또는 유사 도구(PAExec/RemCom/CSExec)의 PSEXESVC 서비스 실행, 명명 파이프 생성, PSEXESVC 를 부모로 하는 자식 셸을 탐지한다.
+    프로세스 생성과 명명 파이프 두 데이터 소스를 함께 보므로 logsource.category 는 any 로 두고 각 selection 에서 event_type 으로 구분한다.
+  status: stable
+  level: high
+  confidence: 85
+  logsource: { product: windows, category: any }
+  detection:
+    selection_svc:
+      event_type: process_create
+      image_path|endswith: ['\psexesvc.exe', '\paexec.exe', '\remcomsvc.exe', '\csexecsvc.exe']
+    selection_pipe:
+      event_type: named_pipe
+      pipe_name|contains: ['\psexesvc', '\paexec', '\remcom', '\csexec']
+    selection_child:
+      event_type: process_create
+      parent_image_path|endswith: ['\psexesvc.exe', '\paexec.exe', '\remcomsvc.exe', '\csexecsvc.exe']
+      image_path|endswith: ['\cmd.exe', '\powershell.exe', '\pwsh.exe']
+    condition: 1 of selection_*
+  tags: [attack.lateral-movement, attack.execution, attack.t1021.002, attack.t1570, attack.t1569.002]
+  fields: [event_type, image_path, parent_image_path, pipe_name, command_line, user, hostname]
+  falsepositives:
+    - 관리자가 Sysinternals PsExec 을 정상 운영에 사용하는 경우(출처 호스트 알로우리스트)
+  references:
+    - https://attack.mitre.org/techniques/T1021/002/
+    - https://lolbas-project.github.io/
+
+- id: PAW-R-0081
+  name: WMI 원격 프로세스 생성 (wmic /node)
+  description: >-
+    wmic.exe 의 /node: 원격 호스트 지정 process call create, 또는 PowerShell Invoke-WmiMethod/Invoke-CimMethod 로
+    원격 호스트에 Win32_Process 를 생성하는 측면 이동을 탐지한다.
+  status: stable
+  level: high
+  confidence: 85
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_wmic:
+      image_path|endswith: '\wmic.exe'
+      command_line|contains|all: ['/node:', 'process', 'call', 'create']
+    selection_ps:
+      command_line|contains|all: ['Invoke-WmiMethod', '-ComputerName', 'Win32_Process']
+    selection_cim:
+      command_line|contains|all: ['Invoke-CimMethod', '-ComputerName', 'Win32_Process']
+    condition: 1 of selection_*
+  tags: [attack.lateral-movement, attack.execution, attack.t1047, attack.t1021.002]
+  fields: [image_path, command_line, parent_image_path, user, hostname]
+  falsepositives:
+    - 원격 관리/배포 자동화(관리 호스트 알로우리스트)
+  references:
+    - https://attack.mitre.org/techniques/T1047/
+
+- id: PAW-R-0082
+  name: WinRM(PowerShell Remoting) 원격 실행
+  description: >-
+    wsmprovhost.exe 를 부모로 하는 셸/스크립트 인터프리터 생성을 탐지한다.
+    WinRM/PowerShell Remoting 을 통해 원격에서 명령이 실행되었다는 측면 이동 지표.
+  status: stable
+  level: high
+  confidence: 65
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection:
+      parent_image_path|endswith: '\wsmprovhost.exe'
+      image_path|endswith:
+        - '\cmd.exe'
+        - '\powershell.exe'
+        - '\pwsh.exe'
+        - '\wscript.exe'
+        - '\cscript.exe'
+        - '\mshta.exe'
+        - '\rundll32.exe'
+        - '\regsvr32.exe'
+    condition: selection
+  tags: [attack.lateral-movement, attack.execution, attack.t1021.006]
+  fields: [parent_image_path, image_path, command_line, user, hostname]
+  falsepositives:
+    - 정상 PowerShell Remoting 기반 관리 작업(관리 호스트/계정 알로우리스트)
+  references:
+    - https://attack.mitre.org/techniques/T1021/006/
+
+- id: PAW-R-0083
+  name: RDP 로그온
+  description: >-
+    로그온 유형 10(RemoteInteractive) 성공 로그온을 탐지한다. 원문의 "비정상 출처 IP/시간" 조건은
+    베이스라이닝이 필요해 표현하지 못했고, auth_logon 데이터 소스는 ETW 스캐폴드 단계라 experimental 로 둔다.
+    베이스라인 룰 PAW-B-0003 이 동일 이벤트를 타임라인에 기록한다.
+  status: experimental
+  level: medium
+  confidence: 40
+  logsource: { product: windows, category: auth_logon }
+  detection:
+    selection:
+      logon_type: 10
+    # 로컬 루프백/관리 점프 호스트 출처는 제외(환경에 맞게 조정)
+    filter_local:
+      src_host: ['127.0.0.1', '::1', 'localhost']
+    condition: selection and not filter_local
+  tags: [attack.lateral-movement, attack.t1021.001]
+  fields: [logon_type, src_host, target_user, user, hostname]
+  falsepositives:
+    - 정상 원격 데스크톱 사용(관리자/점프 호스트 알로우리스트)
+  references:
+    - https://attack.mitre.org/techniques/T1021/001/
+
+- id: PAW-R-0084
+  name: SMB 관리 공유 파일 복사
+  description: >-
+    ADMIN$ / C$ 관리 공유 경로로 실행 가능 파일(exe/dll/ps1/bat/vbs 등)을 쓰기/생성/이름변경하는 행위를 탐지한다.
+    PsExec 계열, 원격 서비스 설치 전 단계의 페이로드 복사 지표. 센서가 기록하는 UNC 경로 형식(\\host\ADMIN$ 또는 \Device\Mup\...)에
+    따라 매칭 결과가 달라질 수 있어 test 로 둔다.
+  status: test
+  level: medium
+  confidence: 60
+  logsource: { product: windows, category: file_event }
+  detection:
+    selection:
+      file_operation: ['create', 'write', 'rename']
+      file_path|contains: ['\admin$\', '\c$\', '\d$\']
+      file_path|endswith: ['.exe', '.dll', '.ps1', '.bat', '.cmd', '.vbs', '.js', '.msi', '.sys', '.scr']
+    # 배포/패치 관리 에이전트는 제외
+    filter_deploy:
+      image_path|endswith: ['\ccmexec.exe', '\ccmsetup.exe', '\pdqdeployrunner.exe', '\pdqdeployservice.exe', '\lanschostsvc.exe']
+    condition: selection and not filter_deploy
+  tags: [attack.lateral-movement, attack.t1021.002, attack.t1570]
+  fields: [file_operation, file_path, old_file_path, image_path, user, hostname]
+  falsepositives:
+    - 소프트웨어 배포 도구(SCCM/PDQ 등)의 관리 공유 복사
+  references:
+    - https://attack.mitre.org/techniques/T1570/
+
+- id: PAW-R-0085
+  name: 원격 스케줄 작업 등록
+  description: >-
+    schtasks.exe 의 /s <원격호스트> 와 /create 를 함께 사용하거나 PowerShell Register-ScheduledTask 를 -CimSession 으로
+    원격 호스트에 등록하는 행위를 탐지한다. 원격 호스트에 지속성과 실행을 동시에 확보하는 측면 이동 기법.
+  status: stable
+  level: high
+  confidence: 75
+  logsource: { product: windows, category: process_creation }
+  detection:
+    sel_schtasks:
+      image_path|endswith: '\schtasks.exe'
+      command_line|contains|all: ['/create', '/s ']
+    sel_ps:
+      command_line|contains|all: ['Register-ScheduledTask', '-CimSession']
+    condition: 1 of sel_*
+  tags: [attack.lateral-movement, attack.execution, attack.persistence, attack.t1053.005]
+  fields: [image_path, command_line, parent_image_path, user, hostname]
+  falsepositives:
+    - IT 운영의 원격 작업 배포(관리 호스트/계정 알로우리스트)
+  references:
+    - https://attack.mitre.org/techniques/T1053/005/
+
+- id: PAW-R-0086
+  name: DCOM 측면 이동
+  description: >-
+    MMC20.Application(ExecuteShellCommand) 등 DCOM 객체를 원격에서 트리거하여 mmc.exe 또는 dllhost.exe(COM Surrogate) 가
+    셸/스크립트 인터프리터를 자식으로 생성하는 행위를 탐지한다. 정상 환경에서 거의 발생하지 않는 부모-자식 조합.
+  status: stable
+  level: high
+  confidence: 70
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection:
+      parent_image_path|endswith: ['\mmc.exe', '\dllhost.exe']
+      image_path|endswith:
+        - '\cmd.exe'
+        - '\powershell.exe'
+        - '\pwsh.exe'
+        - '\wscript.exe'
+        - '\cscript.exe'
+        - '\mshta.exe'
+        - '\rundll32.exe'
+        - '\regsvr32.exe'
+        - '\certutil.exe'
+    condition: selection
+  tags: [attack.lateral-movement, attack.t1021.003]
+  fields: [parent_image_path, image_path, command_line, user, hostname]
+  falsepositives:
+    - 거의 없음(일부 MMC 스냅인이 진단 목적으로 셸을 호출하는 드문 경우)
+  references:
+    - https://attack.mitre.org/techniques/T1021/003/

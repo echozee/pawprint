@@ -1,0 +1,105 @@
+# Pawprint 기본 룰팩: Exfiltration (유출, TA0010)
+# 출처: docs/DEFAULT_RULES.md §3.11 (PAW-R-0110 ~ PAW-R-0112)
+# 바이트 집계/시간창/볼륨 유형 정보가 필요한 조건은 현재 엔진·센서에서 표현할 수 없어 experimental 로 둔다.
+- id: PAW-R-0110
+  name: 웹 서비스로 대용량 업로드
+  description: >-
+    rclone/MEGAcmd 등 클라우드 업로드 도구의 실행, 명령줄에 익명 파일 공유/페이스트 서비스 도메인이 포함된 실행,
+    또는 해당 도메인에 대한 DNS 질의(브라우저 제외)를 탐지한다. 원문의 "대용량 송신" 조건은 바이트 집계가 없어 제외했으며
+    DNS 선택자는 dns_query 이벤트가 생산되기 전까지 매칭되지 않는다. 두 데이터 소스를 함께 보므로 category 는 any.
+  status: test
+  level: medium
+  confidence: 55
+  logsource: { product: windows, category: any }
+  detection:
+    sel_tool:
+      event_type: process_create
+      image_path|endswith: ['\rclone.exe', '\megacmd.exe', '\megacmdserver.exe', '\megaclient.exe', '\mega-put.exe']
+    sel_cmd:
+      event_type: process_create
+      command_line|contains:
+        - 'mega.nz'
+        - 'mega.co.nz'
+        - 'pastebin.com'
+        - 'transfer.sh'
+        - 'anonfiles.com'
+        - 'gofile.io'
+        - 'file.io'
+        - 'ufile.io'
+        - 'temp.sh'
+        - 'bashupload.com'
+        - 'dropmefiles'
+        - 'send-anywhere.com'
+    sel_dns:
+      event_type: dns_query
+      domain|endswith:
+        - 'mega.nz'
+        - 'mega.co.nz'
+        - 'pastebin.com'
+        - 'transfer.sh'
+        - 'anonfiles.com'
+        - 'gofile.io'
+        - 'ufile.io'
+        - 'temp.sh'
+        - 'bashupload.com'
+    # 브라우저의 일반 접속은 제외(명령줄 도구/스크립트만 대상)
+    filter_browser:
+      image_path|endswith: ['\chrome.exe', '\msedge.exe', '\firefox.exe', '\brave.exe', '\opera.exe', '\iexplore.exe']
+    condition: 1 of sel_* and not filter_browser
+  tags: [attack.exfiltration, attack.t1567.002]
+  fields: [event_type, image_path, command_line, domain, user, hostname]
+  falsepositives:
+    - 정상 백업/동기화 도구(rclone 등)의 승인된 사용, 사용자의 정상 파일 공유
+  references:
+    - https://attack.mitre.org/techniques/T1567/002/
+
+- id: PAW-R-0111
+  name: C2 채널 대용량 유출
+  description: >-
+    기존 C2 의심 연결(PAW-R-0101)과 동일 목적지로 상향 바이트가 급증하는 패턴을 탐지하는 룰. 바이트 집계와 다중 이벤트 상관이
+    필요해 현재 엔진에서는 표현할 수 없고, 단일 이벤트 부분(비브라우저 프로세스의 외부 아웃바운드 연결)만 적어 두었다.
+    그대로 활성화하면 과다 탐지되므로 experimental. 상관 엔진 도입 후 재작성 대상.
+  status: experimental
+  level: high
+  confidence: 30
+  logsource: { product: windows, category: network_connection }
+  detection:
+    selection:
+      direction: outbound
+      protocol: tcp
+    filter_private:
+      dst_ip|re: '^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|::1$|fe80:|fc|fd)'
+    filter_browser:
+      image_path|endswith: ['\chrome.exe', '\msedge.exe', '\firefox.exe', '\brave.exe', '\opera.exe']
+    condition: selection and not filter_private and not filter_browser
+  tags: [attack.exfiltration, attack.t1041]
+  fields: [image_path, dst_ip, dst_port, protocol, user, hostname]
+  falsepositives:
+    - 드묾(상관 완성 전에는 모든 외부 연결이 매칭되므로 비활성 유지)
+  references:
+    - https://attack.mitre.org/techniques/T1041/
+
+- id: PAW-R-0112
+  name: 이동식 매체로 유출
+  description: >-
+    다량의 파일이 USB 등 이동식 볼륨으로 복사되는 행위를 탐지하는 룰. 센서 file_event 에는 볼륨 유형(removable) 필드와
+    카운트 집계가 없어 "시스템 드라이브(C:) 가 아닌 드라이브 문자(E:~Z:)에 대한 파일 생성/쓰기"로 근사했다.
+    고정 데이터 드라이브가 있는 호스트에서는 오탐이 크므로 experimental. 볼륨 유형 필드 추가 후 재작성 대상.
+  status: experimental
+  level: medium
+  confidence: 30
+  logsource: { product: windows, category: file_event }
+  detection:
+    selection:
+      file_operation: ['create', 'write']
+      file_path|re: '^[e-z]:\\'
+    # 백업/동기화 도구와 시스템 프로세스는 제외
+    filter_tools:
+      image_path|endswith: ['\robocopy.exe', '\xcopy.exe', '\wbengine.exe', '\msiexec.exe', '\svchost.exe', '\system']
+    condition: selection and not filter_tools
+  tags: [attack.exfiltration, attack.t1052.001]
+  fields: [file_operation, file_path, image_path, user, hostname]
+  falsepositives:
+    - 정상 백업, 고정 데이터 드라이브 사용, 네트워크 드라이브 매핑
+  references:
+    - https://attack.mitre.org/techniques/T1052/001/

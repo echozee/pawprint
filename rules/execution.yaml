@@ -1,0 +1,168 @@
+# Pawprint 기본 룰팩: Execution (실행)
+# 포맷은 docs/DEFAULT_RULES.md 의 Pawprint/Sigma 호환 스키마를 따른다.
+# MVP 서버는 server/internal/detect 에 이 룰을 코드로 내장하며,
+# 이후 이 YAML 로더 + 컴파일러로 교체한다(계약 불변).
+# PAW-R-0001(Office → 스크립트 인터프리터)은 initial-access.yaml 로,
+# 기존 PAW-R-0045 certutil 은 문서 번호 PAW-R-0043 으로 defense-evasion.yaml 로 이동했다.
+- id: PAW-R-0010
+  name: 인코딩된 PowerShell 실행
+  description: base64 인코딩 명령(-EncodedCommand) 또는 FromBase64String 으로 실행되는 PowerShell 을 탐지한다. 난독화된 페이로드 실행에 광범위하게 사용된다.
+  status: stable
+  level: high
+  confidence: 80
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection:
+      image_path|endswith: ['\powershell.exe', '\pwsh.exe']
+      command_line|contains: ['-enc', '-EncodedCommand', 'FromBase64String', ' -e ', ' -ec ', ' JAB', ' SQBFAFgA', ' aQBlAHgA', ' SUVYI', ' aWV4I']
+    filter_signed_admin:
+      command_line|contains: '-ExecutionPolicy RemoteSigned '
+    condition: selection and not filter_signed_admin
+  tags: [attack.execution, attack.t1059.001, attack.t1027]
+  fields: [host_id, process_guid, image_path, command_line, parent_image_path, user]
+  falsepositives: [base64 인코딩 명령을 사용하는 일부 소프트웨어 배포/관리 도구]
+  references: ['https://github.com/SigmaHQ/sigma/blob/master/rules/windows/process_creation/proc_creation_win_powershell_base64_encoded_cmd.yml']
+
+- id: PAW-R-0011
+  name: PowerShell 원격 다운로드 크래들
+  description: Net.WebClient/DownloadString/DownloadFile 또는 Invoke-WebRequest 로 원격 페이로드를 받아 메모리에서 실행(IEX)하거나 창을 숨기고 실행하는 PowerShell 다운로드 크래들을 탐지한다.
+  status: stable
+  level: high
+  confidence: 85
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_img:
+      image_path|endswith: ['\powershell.exe', '\pwsh.exe']
+    selection_download:
+      command_line|contains: ['Net.WebClient', 'DownloadString', 'DownloadFile', 'DownloadData', 'Invoke-WebRequest', 'iwr ', 'Invoke-RestMethod', 'irm ', 'Start-BitsTransfer']
+    selection_exec:
+      command_line|contains: ['IEX', 'Invoke-Expression', '| iex', '-w hidden', '-windowstyle hidden', '-nop', '-noprofile']
+    filter_pkg:
+      command_line|contains: ['chocolatey.org/install.ps1', 'community.chocolatey.org']
+    condition: selection_img and selection_download and selection_exec and not filter_pkg
+  tags: [attack.execution, attack.command-and-control, attack.t1059.001, attack.t1105]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [Chocolatey/모듈 설치 등 정상 배포 스크립트(패키지 소스 알로우리스트)]
+  references: ['https://github.com/SigmaHQ/sigma/tree/master/rules/windows/process_creation']
+
+- id: PAW-R-0012
+  name: WScript/CScript 가 임시 경로의 스크립트를 실행
+  description: wscript.exe/cscript.exe 가 Temp·Users\Public·AppData 등 사용자 쓰기 가능 경로의 .js/.vbs 스크립트를 실행하는 행위를 탐지한다. 드로퍼 스크립트 실행의 대표 지표이다.
+  status: stable
+  level: medium
+  confidence: 65
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_img:
+      image_path|endswith: ['\wscript.exe', '\cscript.exe']
+    selection_path:
+      command_line|contains: ['\Temp\', '\Users\Public\', '\AppData\', '\ProgramData\', '\Downloads\']
+    selection_ext:
+      command_line|contains: ['.js', '.jse', '.vbs', '.vbe', '.wsf', '.wsh']
+    filter_installer:
+      parent_image_path|endswith: ['\msiexec.exe', '\setup.exe', '\install.exe']
+    condition: selection_img and selection_path and selection_ext and not filter_installer
+  tags: [attack.execution, attack.t1059.005, attack.t1059.007]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [설치 관리자가 임시 폴더에 풀어놓은 설치 스크립트]
+  references: ['https://attack.mitre.org/techniques/T1059/005/']
+
+- id: PAW-R-0013
+  name: mshta.exe 원격/인라인 스크립트 실행
+  description: 'mshta.exe 가 원격 URL 또는 인라인 javascript:/vbscript: 스크립트, .hta 파일을 실행하는 LOLBin 남용을 탐지한다.'
+  status: stable
+  level: high
+  confidence: 85
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_img:
+      image_path|endswith: '\mshta.exe'
+    selection_remote:
+      command_line|contains: ['http://', 'https://', 'javascript:', 'vbscript:', '.hta', 'about:']
+    condition: selection_img and selection_remote
+  tags: [attack.defense-evasion, attack.execution, attack.t1218.005]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [레거시 사내 HTA 애플리케이션(경로 알로우리스트)]
+  references: ['https://lolbas-project.github.io/lolbas/Binaries/Mshta/']
+
+- id: PAW-R-0014
+  name: WMI 공급자를 통한 프로세스 생성
+  description: WmiPrvSE.exe 를 부모로 하는 셸/스크립트 인터프리터 생성을 탐지한다. 로컬/원격 WMI 실행(Win32_Process Create) 남용을 포착한다.
+  status: stable
+  level: high
+  confidence: 65
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection:
+      parent_image_path|endswith: '\WmiPrvSE.exe'
+      image_path|endswith: ['\cmd.exe', '\powershell.exe', '\pwsh.exe', '\wscript.exe', '\cscript.exe', '\mshta.exe', '\rundll32.exe', '\regsvr32.exe']
+    filter_sccm:
+      command_line|contains: ['\CCM\', '\ccmexec', 'ccmcache']
+    condition: selection and not filter_sccm
+  tags: [attack.execution, attack.lateral-movement, attack.t1047]
+  fields: [hostname, parent_image_path, image_path, command_line, user]
+  falsepositives: [SCCM/구성 관리 에이전트의 정상 WMI 실행]
+  references: ['https://attack.mitre.org/techniques/T1047/']
+
+- id: PAW-R-0015
+  name: cmd 다단계 체이닝 원라이너
+  description: cmd.exe /c 한 줄에 명령 연결 연산자(&, &&, |)가 두 개 이상 쓰이고 powershell 을 포함하는 원라이너를 탐지한다. 단독으로는 Low 이며 행위 체인의 입력 신호로 쓴다.
+  status: stable
+  level: low
+  confidence: 45
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_img:
+      image_path|endswith: '\cmd.exe'
+      command_line|contains: ['/c ', '/r ']
+    selection_chain:
+      command_line|re: '(&|\|)[^&|]+(&|\|)'
+    selection_ps:
+      command_line|contains: ['powershell', 'pwsh']
+    filter_batch:
+      parent_image_path|endswith: ['\cmd.exe', '\msiexec.exe']
+    condition: selection_img and selection_chain and selection_ps and not filter_batch
+  tags: [attack.execution, attack.t1059.003]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [배치 스크립트/빌드 스크립트의 정상 체이닝]
+  references: ['https://attack.mitre.org/techniques/T1059/003/']
+
+- id: PAW-R-0016
+  name: MSBuild 인라인 태스크 실행
+  description: msbuild.exe 가 Temp·AppData·Users\Public 등 비표준 경로의 .xml/.csproj/.proj 프로젝트를 실행하는 인라인 태스크 기반 코드 실행(허용목록 우회)을 탐지한다.
+  status: stable
+  level: medium
+  confidence: 65
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_img:
+      image_path|endswith: '\msbuild.exe'
+    selection_proj:
+      command_line|contains: ['.xml', '.csproj', '.proj', '.vbproj']
+    selection_path:
+      command_line|contains: ['\Temp\', '\AppData\', '\Users\Public\', '\Downloads\', '\ProgramData\']
+    filter_dev:
+      parent_image_path|endswith: ['\devenv.exe', '\dotnet.exe', '\msbuild.exe', '\nuget.exe', '\VBCSCompiler.exe']
+    condition: selection_img and selection_proj and selection_path and not filter_dev
+  tags: [attack.execution, attack.defense-evasion, attack.t1127.001]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [개발자 빌드(빌드 서버/개발 호스트는 알로우리스트)]
+  references: ['https://lolbas-project.github.io/lolbas/Binaries/Msbuild/']
+
+- id: PAW-R-0017
+  name: Regsvr32 원격 스크립트릿 실행 (Squiblydoo)
+  description: 'regsvr32.exe 가 /i: 옵션과 원격 URL, scrobj.dll 을 사용해 스크립트릿(.sct)을 실행하는 애플리케이션 허용목록 우회를 탐지한다.'
+  status: stable
+  level: high
+  confidence: 90
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_img:
+      image_path|endswith: '\regsvr32.exe'
+    selection_remote:
+      command_line|contains: ['/i:http', '/i:ftp', '/i:\\', 'scrobj.dll', '.sct']
+    condition: selection_img and selection_remote
+  tags: [attack.defense-evasion, attack.execution, attack.t1218.010]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [거의 없음]
+  references: ['https://lolbas-project.github.io/lolbas/Binaries/Regsvr32/']

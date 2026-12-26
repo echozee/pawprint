@@ -1,0 +1,263 @@
+# Pawprint 기본 룰팩: Defense Evasion (방어 회피)
+# 포맷은 docs/DEFAULT_RULES.md §3.5 의 Pawprint/Sigma 호환 스키마를 따른다.
+# PAW-R-0043 certutil 은 execution.yaml 의 기존 PAW-R-0045 를 문서 번호로 옮긴 것이다.
+- id: PAW-R-0040
+  name: Windows 이벤트 로그 삭제
+  description: wevtutil cl/clear-log, PowerShell Clear-EventLog/Remove-EventLog, WMI ClearEventLog 를 통한 이벤트 로그 삭제를 탐지한다. 흔적 제거(Indicator Removal) 지표이다.
+  status: stable
+  level: high
+  confidence: 90
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_wevtutil:
+      image_path|endswith: '\wevtutil.exe'
+      command_line|re: '\s(cl|clear-log)\s'
+    selection_ps:
+      command_line|contains: ['Clear-EventLog', 'Remove-EventLog', 'ClearEventLog', 'wevtutil cl ', 'wevtutil clear-log', 'Limit-EventLog']
+    condition: 1 of selection_*
+  tags: [attack.defense-evasion, attack.t1070.001]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [거의 없음(대량 로그 삭제는 정상 운영에서 드묾)]
+  references: ['https://attack.mitre.org/techniques/T1070/001/']
+
+- id: PAW-R-0041
+  name: 보안 도구(Defender) 무력화 시도
+  description: Microsoft Defender 의 실시간 보호/행위 모니터링 비활성화, 예외 경로 추가, 서비스 중지, DisableAntiSpyware 레지스트리 설정 등 보안 도구 변조(Impair Defenses)를 명령줄에서 탐지한다.
+  status: stable
+  level: high
+  confidence: 85
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_ps:
+      command_line|contains: ['-DisableRealtimeMonitoring', '-DisableBehaviorMonitoring', '-DisableIOAVProtection', '-DisableScriptScanning', '-DisableIntrusionPreventionSystem', '-ExclusionPath', '-ExclusionProcess', '-ExclusionExtension', '-MAPSReporting 0', '-SubmitSamplesConsent 2']
+    selection_sc:
+      command_line|contains: ['stop WinDefend', 'config WinDefend start= disabled', 'Stop-Service WinDefend', 'delete WinDefend', 'stop Sense', 'stop MsMpSvc', 'stop wscsvc']
+    selection_reg:
+      command_line|contains: ['DisableAntiSpyware', 'DisableAntiVirus', '\Windows Defender\Real-Time Protection', 'DisableRealtimeMonitoring', 'TamperProtection']
+    condition: 1 of selection_*
+  tags: [attack.defense-evasion, attack.t1562.001]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [승인된 IT 트러블슈팅/EDR 전환 작업(변경 관리로 예외 처리)]
+  references: ['https://attack.mitre.org/techniques/T1562/001/']
+
+- id: PAW-R-0042
+  name: rundll32.exe 의심 실행
+  description: 'rundll32.exe 가 URL, javascript:, 비표준 경로 DLL, ADS 또는 인자 없이(비정상) 실행되는 LOLBin 남용을 탐지한다.'
+  status: stable
+  level: medium
+  confidence: 60
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_img:
+      image_path|endswith: '\rundll32.exe'
+    selection_susp:
+      command_line|contains: ['javascript:', 'http://', 'https://', '.dll,#', 'mshtml', 'url.dll,OpenURL', 'url.dll,FileProtocolHandler', 'advpack.dll,LaunchINFSection', 'ieadvpack.dll', 'zipfldr.dll,RouteTheCall', '\AppData\', '\Temp\', '\Users\Public\', '\ProgramData\', '\Downloads\']
+    selection_ads:
+      command_line|re: '\.(dll|exe|txt|log|dat):[a-z0-9_.-]+'
+    selection_noarg:
+      command_line|re: 'rundll32(\.exe)?"?\s*$'
+    filter_legit:
+      command_line|contains: ['\AppData\Local\Microsoft\OneDrive\', '\AppData\Local\Microsoft\TeamsMeetingAddin\', '\AppData\Local\Microsoft\Teams\', 'shell32.dll,Control_RunDLL C:\Windows\', 'Shell32.dll,SHCreateLocalServerRunDll', '\ProgramData\Microsoft\Windows Defender\']
+    condition: selection_img and (selection_susp or selection_ads or selection_noarg) and not filter_legit
+  tags: [attack.defense-evasion, attack.t1218.011]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [정상 제어판/시스템 DLL 호출(알로우리스트)]
+  references: ['https://lolbas-project.github.io/lolbas/Binaries/Rundll32/']
+
+- id: PAW-R-0043
+  name: 'LOLBin: certutil 원격 다운로드/디코드'
+  description: certutil.exe 가 -urlcache/-verifyctl 로 원격 파일을 내려받거나 -decode/-encode 로 페이로드를 디코딩하는 LOLBin 남용을 탐지한다.
+  status: stable
+  level: high
+  confidence: 70
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_img:
+      image_path|endswith: '\certutil.exe'
+    selection_download:
+      command_line|contains: ['urlcache', 'verifyctl', '-f http', '-f ftp', '-split']
+    selection_decode:
+      command_line|contains: ['-decode', '-encode', 'decodehex', 'encodehex']
+    condition: selection_img and (selection_download or selection_decode)
+  tags: [attack.defense-evasion, attack.command-and-control, attack.t1105, attack.t1140]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [인증서 운영/PKI 관리 작업]
+  references: ['https://lolbas-project.github.io/lolbas/Binaries/Certutil/']
+
+- id: PAW-R-0045
+  name: 원격 스레드 인젝션 (Process Injection)
+  description: 한 프로세스가 다른 프로세스에 원격 스레드를 생성하는 코드 인젝션을 커널 센서 thread_create 이벤트로 탐지한다. 신뢰 경로(Program Files/System32)의 소스 프로세스는 제외하고, 흔히 인젝션 대상이 되는 시스템/브라우저 프로세스를 대상으로 한다. 메모리 보호 속성·API 명은 센서에 없어 근사 로직이며 test 로 둔다.
+  status: test
+  level: high
+  confidence: 60
+  logsource: { product: windows, category: thread_create }
+  detection:
+    selection_target:
+      target_image|endswith: ['\explorer.exe', '\svchost.exe', '\lsass.exe', '\winlogon.exe', '\csrss.exe', '\rundll32.exe', '\dllhost.exe', '\RuntimeBroker.exe', '\werfault.exe', '\notepad.exe', '\mspaint.exe', '\conhost.exe', '\spoolsv.exe', '\chrome.exe', '\msedge.exe', '\firefox.exe', '\powershell.exe', '\cmd.exe']
+    filter_known_src:
+      image_path|startswith: ['C:\Program Files\', 'C:\Program Files (x86)\', 'C:\Windows\System32\', 'C:\Windows\SysWOW64\', 'C:\Windows\explorer.exe']
+    filter_kernel:
+      image_path: ['System', '']
+    condition: selection_target and not 1 of filter_*
+  tags: [attack.defense-evasion, attack.privilege-escalation, attack.t1055]
+  fields: [hostname, image_path, target_image, source_pid, target_pid, new_thread_id, user]
+  falsepositives: [일부 보안 제품/디버거/안티치트의 정당한 인젝션(서명자 알로우리스트)]
+  references: ['https://attack.mitre.org/techniques/T1055/']
+
+- id: PAW-R-0044
+  name: 시스템 바이너리 마스커레이딩
+  description: svchost/lsass/csrss/explorer 등 핵심 시스템 바이너리 이름을 가진 프로세스가 Windows 시스템 디렉터리 밖에서 실행되는 이름 위장을 탐지한다. 원본 파일명(OriginalFileName) 필드가 없어 경로 기반 근사이며 test 로 둔다.
+  status: test
+  level: medium
+  confidence: 65
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection:
+      image_path|endswith: ['\svchost.exe', '\lsass.exe', '\csrss.exe', '\wininit.exe', '\winlogon.exe', '\services.exe', '\smss.exe', '\explorer.exe', '\spoolsv.exe', '\taskhostw.exe', '\dllhost.exe', '\conhost.exe', '\RuntimeBroker.exe', '\sihost.exe', '\ctfmon.exe', '\lsm.exe', '\wmiprvse.exe']
+    filter_sysdir:
+      image_path|startswith: ['C:\Windows\System32\', 'C:\Windows\SysWOW64\', 'C:\Windows\WinSxS\', 'C:\Windows\servicing\', 'C:\Windows\SoftwareDistribution\', 'C:\$WINDOWS.~BT\', 'C:\Windows\explorer.exe', '\\?\C:\Windows\', '\Device\HarddiskVolume']
+    condition: selection and not filter_sysdir
+  tags: [attack.defense-evasion, attack.t1036.003, attack.t1036.005]
+  fields: [hostname, image_path, command_line, parent_image_path, signature_status, sha256, user]
+  falsepositives: [포터블 앱/동명의 서드파티 바이너리(서명자 알로우리스트)]
+  references: ['https://attack.mitre.org/techniques/T1036/005/']
+
+- id: PAW-R-0046
+  name: bitsadmin 다운로드
+  description: bitsadmin.exe 가 /transfer 또는 /addfile 로 원격 URL 에서 파일을 내려받는 LOLBin 다운로드를 탐지한다.
+  status: stable
+  level: medium
+  confidence: 70
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection:
+      image_path|endswith: '\bitsadmin.exe'
+      command_line|contains: ['/transfer', '/addfile', '/create', '/download']
+      command_line|re: '(https?|ftp)://'
+    condition: selection
+  tags: [attack.defense-evasion, attack.command-and-control, attack.persistence, attack.t1105, attack.t1197]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [소프트웨어 업데이트/배포 스크립트]
+  references: ['https://lolbas-project.github.io/lolbas/Binaries/Bitsadmin/']
+
+- id: PAW-R-0047
+  name: msiexec 원격 패키지 설치
+  description: msiexec.exe 가 원격 URL 의 MSI 패키지를 설치(/i, /package, /a)하는 행위를 탐지한다. 서명된 설치 관리자를 통한 페이로드 투하와 허용목록 우회에 쓰인다.
+  status: stable
+  level: medium
+  confidence: 75
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection:
+      image_path|endswith: '\msiexec.exe'
+      command_line|re: '(/|-)(i|package|a|j|update|p|y)\s+"?(https?|ftp)://'
+    condition: selection
+  tags: [attack.defense-evasion, attack.t1218.007]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [일부 배포 도구의 URL 기반 MSI 설치]
+  references: ['https://lolbas-project.github.io/lolbas/Binaries/Msiexec/']
+
+- id: PAW-R-0048
+  name: InstallUtil 허용목록 우회
+  description: installutil.exe 가 /U(제거) 와 로깅 비활성화 조합 또는 비표준 경로(Temp/AppData/Users\Public)의 .NET 바이너리를 대상으로 실행되는 허용목록 우회를 탐지한다.
+  status: stable
+  level: medium
+  confidence: 70
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_img:
+      image_path|endswith: '\installutil.exe'
+    selection_flags:
+      command_line|contains: ['/logfile=', '/LogToConsole=false', ' /U ', ' /u ']
+    selection_path:
+      command_line|contains: ['\Temp\', '\AppData\', '\Users\Public\', '\Downloads\', '\ProgramData\']
+    filter_dev:
+      parent_image_path|endswith: ['\devenv.exe', '\msbuild.exe', '\dotnet.exe']
+    condition: selection_img and (selection_flags or selection_path) and not filter_dev
+  tags: [attack.defense-evasion, attack.t1218.004]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [개발자의 서비스 설치/제거 작업]
+  references: ['https://lolbas-project.github.io/lolbas/Binaries/Installutil/']
+
+- id: PAW-R-0049
+  name: CMSTP INF 우회
+  description: cmstp.exe 가 /s(무인)/ni/au 옵션으로 비표준 경로의 .inf 를 처리해 코드 실행 및 UAC 우회를 수행하는 행위를 탐지한다.
+  status: stable
+  level: medium
+  confidence: 80
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection:
+      image_path|endswith: '\cmstp.exe'
+      command_line|contains: ['/s', '/ni', '/au', '/ns']
+      command_line|contains|all: ['.inf']
+    filter_system:
+      command_line|contains: ['C:\Windows\inf\', 'C:\Windows\System32\', 'C:\Program Files\', 'C:\Program Files (x86)\']
+    condition: selection and not filter_system
+  tags: [attack.defense-evasion, attack.t1218.003]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [거의 없음(VPN 연결 관리자 프로필 설치는 알로우리스트)]
+  references: ['https://lolbas-project.github.io/lolbas/Binaries/Cmstp/']
+
+- id: PAW-R-0051
+  name: 타임스톰프(파일 타임스탬프 조작)
+  description: PowerShell 로 파일의 CreationTime/LastWriteTime/LastAccessTime 속성을 덮어쓰거나 timestomp/SetFileTime 류 도구를 실행하는 타임스탬프 조작을 탐지한다.
+  status: stable
+  level: medium
+  confidence: 75
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_ps:
+      image_path|endswith: ['\powershell.exe', '\pwsh.exe']
+      command_line|re: '\.(CreationTime|LastWriteTime|LastAccessTime|CreationTimeUtc|LastWriteTimeUtc)\s*='
+    selection_tool:
+      command_line|contains: ['timestomp', 'SetFileTime', 'Set-FileTime', 'nTimestomp', 'touch.exe -t', 'SetMace']
+    condition: 1 of selection_*
+  tags: [attack.defense-evasion, attack.t1070.006]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [거의 없음(빌드/백업 도구가 타임스탬프를 복원하는 경우는 알로우리스트)]
+  references: ['https://attack.mitre.org/techniques/T1070/006/']
+
+- id: PAW-R-0052
+  name: Windows 방화벽 비활성화
+  description: netsh advfirewall set ... state off, netsh firewall set opmode disable, Set-NetFirewallProfile -Enabled False 등으로 호스트 방화벽을 끄는 행위를 탐지한다.
+  status: stable
+  level: medium
+  confidence: 80
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_netsh_adv:
+      image_path|endswith: '\netsh.exe'
+      command_line|contains|all: ['advfirewall', 'state off']
+    selection_netsh_legacy:
+      image_path|endswith: '\netsh.exe'
+      command_line|contains|all: ['firewall', 'opmode', 'disable']
+    selection_ps:
+      command_line|contains|all: ['Set-NetFirewallProfile', '-Enabled False']
+    selection_sc:
+      command_line|contains: ['stop MpsSvc', 'config MpsSvc start= disabled', 'Stop-Service MpsSvc']
+    condition: 1 of selection_*
+  tags: [attack.defense-evasion, attack.t1562.004]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [IT 운영의 트러블슈팅/테스트 환경]
+  references: ['https://attack.mitre.org/techniques/T1562/004/']
+
+- id: PAW-R-0053
+  name: XSL 스크립트 처리 (wmic /format, msxsl)
+  description: 'wmic.exe 의 /format: 옵션으로 원격 URL 이나 파일 경로의 XSL 스타일시트를 로드하거나 msxsl.exe 를 실행해 스크립트를 처리하는 허용목록 우회를 탐지한다. 내장 포맷(list/csv/table 등)은 제외한다.'
+  status: stable
+  level: medium
+  confidence: 75
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_wmic:
+      image_path|endswith: '\wmic.exe'
+      command_line|contains: '/format:'
+      command_line|re: '/format:\s*"?([a-z]+://|\\\\|[a-z]:\\|\.\\|[^\s"]*\.(xsl|xml|txt|log|dat))'
+    selection_msxsl:
+      image_path|endswith: '\msxsl.exe'
+    condition: 1 of selection_*
+  tags: [attack.defense-evasion, attack.t1220]
+  fields: [hostname, image_path, command_line, parent_image_path, user]
+  falsepositives: [레거시 관리 스크립트의 사용자 정의 XSL 출력]
+  references: ['https://lolbas-project.github.io/lolbas/Binaries/Wmic/']

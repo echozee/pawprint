@@ -1,0 +1,201 @@
+# Pawprint 기본 룰팩: Discovery (정찰/탐색, TA0007)
+# 출처: docs/DEFAULT_RULES.md §3.7 (PAW-R-0070 ~ PAW-R-0076)
+# 단일 명령은 Low 로 두고, 다수 명령의 버스트(0070)는 카운트/시간창이 필요하므로
+# 룰 엔진에 집계 기능이 들어오기 전까지 experimental 로 비활성화한다.
+- id: PAW-R-0070
+  name: 정찰 명령 버스트
+  description: >-
+    단일 호스트/계정에서 짧은 시간(5분) 안에 whoami/net/ipconfig/systeminfo/tasklist 등 시스템·네트워크·계정 탐색 명령이
+    연속 실행되는 패턴을 탐지한다. 현재 룰 엔진은 카운트/시간창 집계를 지원하지 않아 단일 이벤트 부분(탐색 명령 실행)만 표현했으며,
+    그대로 활성화하면 모든 탐색 명령에 매칭되어 과다 탐지가 발생하므로 experimental 로 둔다.
+    원문 조건은 "selection | count(image_path) by hostname, user > 5, timeframe 5m" 이다.
+  status: experimental
+  level: medium
+  confidence: 50
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection:
+      image_path|endswith:
+        - '\whoami.exe'
+        - '\net.exe'
+        - '\net1.exe'
+        - '\ipconfig.exe'
+        - '\systeminfo.exe'
+        - '\tasklist.exe'
+        - '\nltest.exe'
+        - '\arp.exe'
+        - '\hostname.exe'
+        - '\quser.exe'
+    condition: selection
+  tags: [attack.discovery, attack.t1082, attack.t1016, attack.t1033, attack.t1057]
+  fields: [image_path, command_line, parent_image_path, user, hostname]
+  falsepositives:
+    - 관리자/헬프데스크의 진단 작업, 로그온 스크립트
+  references:
+    - https://github.com/SigmaHQ/sigma/tree/master/rules/windows/process_creation
+
+- id: PAW-R-0071
+  name: 도메인 그룹 탐색
+  description: >-
+    net.exe/net1.exe 로 도메인 그룹(특히 Domain Admins 등 특권 그룹) 구성원을 열거하는 행위를 탐지한다.
+    공격자가 침해 초기에 도메인 권한 구조를 파악할 때 전형적으로 사용한다.
+  status: stable
+  level: low
+  confidence: 60
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection:
+      image_path|endswith: ['\net.exe', '\net1.exe']
+      command_line|contains|all: ['group', '/domain']
+    selection_ps:
+      command_line|contains: ['Get-ADGroupMember', 'Get-DomainGroupMember', 'Get-NetGroupMember']
+    condition: selection or selection_ps
+  tags: [attack.discovery, attack.t1087.002, attack.t1069.002]
+  fields: [image_path, command_line, parent_image_path, user, hostname]
+  falsepositives:
+    - IT 운영/헬프데스크의 그룹 구성원 확인
+  references:
+    - https://attack.mitre.org/techniques/T1087/002/
+
+- id: PAW-R-0072
+  name: 원격 시스템 탐색
+  description: >-
+    net view, nltest /dclist, arp -a 등 네트워크 상의 다른 호스트/도메인 컨트롤러를 열거하는 명령을 탐지한다.
+    측면 이동 대상 선정 전 단계의 정찰 지표.
+  status: stable
+  level: low
+  confidence: 60
+  logsource: { product: windows, category: process_creation }
+  detection:
+    sel_netview:
+      image_path|endswith: ['\net.exe', '\net1.exe']
+      command_line|contains: ' view'
+    sel_nltest:
+      image_path|endswith: '\nltest.exe'
+      command_line|contains: ['/dclist', '/dsgetdc', '/domain_trusts', '/trusted_domains', '/server:']
+    sel_arp:
+      image_path|endswith: '\arp.exe'
+      command_line|contains: ' -a'
+    sel_ps:
+      command_line|contains: ['Get-ADComputer', 'Get-DomainComputer', 'Get-NetComputer', 'Get-DomainController']
+    condition: 1 of sel_*
+  tags: [attack.discovery, attack.t1018, attack.t1482]
+  fields: [image_path, command_line, parent_image_path, user, hostname]
+  falsepositives:
+    - IT 운영의 네트워크 점검, 로그온 스크립트
+  references:
+    - https://attack.mitre.org/techniques/T1018/
+
+- id: PAW-R-0073
+  name: 권한 그룹 탐색
+  description: >-
+    로컬 Administrators 그룹 구성원 열거(net localgroup administrators, Get-LocalGroupMember)를 탐지한다.
+    권한 상승 경로 탐색의 전형적 첫 단계.
+  status: stable
+  level: low
+  confidence: 60
+  logsource: { product: windows, category: process_creation }
+  detection:
+    sel_net:
+      image_path|endswith: ['\net.exe', '\net1.exe']
+      command_line|contains|all: ['localgroup', 'administrators']
+    sel_ps:
+      command_line|contains|all: ['Get-LocalGroupMember', 'Administrators']
+    condition: 1 of sel_*
+  tags: [attack.discovery, attack.t1069.001]
+  fields: [image_path, command_line, parent_image_path, user, hostname]
+  falsepositives:
+    - IT 운영의 로컬 관리자 점검, 보안 감사 스크립트
+  references:
+    - https://attack.mitre.org/techniques/T1069/001/
+
+- id: PAW-R-0074
+  name: 프로세스 탐색
+  description: >-
+    tasklist.exe 또는 PowerShell Get-Process 로 실행 중인 프로세스를 열거하는 행위를 탐지한다.
+    보안 제품 식별, 인젝션 대상 선택 등에 선행하는 정찰 행위. 일반 사용자도 사용하므로 Low.
+  status: stable
+  level: low
+  confidence: 40
+  logsource: { product: windows, category: process_creation }
+  detection:
+    sel_tasklist:
+      image_path|endswith: '\tasklist.exe'
+    sel_ps:
+      image_path|endswith: ['\powershell.exe', '\pwsh.exe']
+      command_line|contains: ['Get-Process', 'Get-WmiObject Win32_Process', 'Get-CimInstance Win32_Process']
+    condition: 1 of sel_*
+  tags: [attack.discovery, attack.t1057]
+  fields: [image_path, command_line, parent_image_path, user, hostname]
+  falsepositives:
+    - 일반 사용자/관리자의 문제 진단, 모니터링 스크립트
+  references:
+    - https://attack.mitre.org/techniques/T1057/
+
+- id: PAW-R-0075
+  name: 네트워크 연결 탐색
+  description: >-
+    netstat 로 현재 네트워크 연결/수신 포트를 열거하는 행위를 탐지한다(netstat -ano 등).
+    측면 이동 대상/관리 세션 식별에 사용된다. 일반 사용자도 사용하므로 Low.
+  status: stable
+  level: low
+  confidence: 40
+  logsource: { product: windows, category: process_creation }
+  detection:
+    sel_netstat:
+      image_path|endswith: '\netstat.exe'
+      command_line|contains: ['-a', '-n', '-o', '-b']
+    sel_ps:
+      command_line|contains: ['Get-NetTCPConnection', 'Get-NetUDPEndpoint']
+    condition: 1 of sel_*
+  tags: [attack.discovery, attack.t1049]
+  fields: [image_path, command_line, parent_image_path, user, hostname]
+  falsepositives:
+    - 일반 사용자/관리자의 네트워크 문제 진단
+  references:
+    - https://attack.mitre.org/techniques/T1049/
+
+- id: PAW-R-0076
+  name: AD 대량 열거 (BloodHound/ADFind)
+  description: >-
+    SharpHound/BloodHound/AzureHound/ADFind/PowerView 등 Active Directory 전체를 대량으로 수집하는 도구의 실행을
+    이미지명과 특징적인 명령줄 인자로 탐지한다. 원문의 "대량 LDAP 쿼리" 조건은 LDAP 데이터 소스가 없어 제외했다.
+  status: stable
+  level: high
+  confidence: 80
+  logsource: { product: windows, category: process_creation }
+  detection:
+    sel_image:
+      image_path|endswith:
+        - '\sharphound.exe'
+        - '\sharphound.ps1'
+        - '\azurehound.exe'
+        - '\adfind.exe'
+        - '\bloodhound.exe'
+        - '\soaphound.exe'
+    sel_cmd:
+      command_line|contains:
+        - 'sharphound'
+        - 'invoke-bloodhound'
+        - 'azurehound'
+        - 'soaphound'
+        - 'adfind.exe'
+        - '--collectionmethods'
+        - '-collectionmethod'
+        - 'invoke-aclscanner'
+        - 'get-domainuser'
+        - 'get-netuser'
+        - 'find-localadminaccess'
+        - 'invoke-usershunter'
+        - 'get-domaintrust'
+    # 이름이 바뀐 adfind: 필터 인자 형태로 식별
+    sel_adfind_args:
+      command_line|contains|all: ['-f ', 'objectcategory=']
+    condition: 1 of sel_*
+  tags: [attack.discovery, attack.t1087.002, attack.t1018, attack.t1069.002, attack.t1482]
+  fields: [image_path, command_line, parent_image_path, user, hostname, sha256]
+  falsepositives:
+    - 승인된 보안 평가/레드팀 활동 (작업 기간 동안 계정 알로우리스트 적용)
+  references:
+    - https://attack.mitre.org/techniques/T1087/002/
+    - https://github.com/BloodHoundAD/SharpHound

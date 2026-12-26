@@ -1,0 +1,217 @@
+# Pawprint 기본 룰팩: Command and Control (명령 제어, TA0011)
+# 출처: docs/DEFAULT_RULES.md §3.10 (PAW-R-0100 ~ PAW-R-0104)
+# certutil 다운로드(PAW-R-0045)는 execution.yaml 에 있으므로 0103 에서 제외한다.
+- id: PAW-R-0100
+  name: DNS 터널링 의심
+  description: >-
+    30자 이상의 긴 고엔트로피 레이블을 가진 서브도메인 질의를 탐지한다(DNS 를 C2/유출 채널로 쓰는 터널링 지표).
+    원문의 "TXT/NULL 급증, 단일 2차 도메인 대량 질의" 조건은 카운트/시간창이 필요해 제외했고, dns_query 이벤트는 센서가
+    아직 생성하지 않으므로 experimental 로 둔다.
+  status: experimental
+  level: high
+  confidence: 45
+  logsource: { product: windows, category: dns_query }
+  detection:
+    selection_long:
+      domain|re: '[a-z0-9+/=_-]{30,}\.'
+    # 긴 레이블을 정상적으로 쓰는 서비스는 제외
+    filter_known:
+      domain|endswith:
+        - '.akamaiedge.net'
+        - '.cloudfront.net'
+        - '.amazonaws.com'
+        - '.windows.net'
+        - '.microsoft.com'
+        - '.office.com'
+        - '.office365.com'
+        - '.googleapis.com'
+        - '.gstatic.com'
+        - '.mcafee.com'
+        - '.sophosxl.net'
+        - '.spamhaus.org'
+        - '.in-addr.arpa'
+    condition: selection_long and not filter_known
+  tags: [attack.command-and-control, attack.exfiltration, attack.t1071.004, attack.t1048.003]
+  fields: [domain, image_path, user, hostname]
+  falsepositives:
+    - DNS 기반 보안 제품, CDN, 안티스팸(SPF/DKIM TXT 조회), 텔레메트리
+  references:
+    - https://attack.mitre.org/techniques/T1071/004/
+
+- id: PAW-R-0101
+  name: C2 비커닝(주기적 외부 통신)
+  description: >-
+    외부 목적지로의 고정 간격 반복 연결(저변동 페이로드)을 통계적으로 탐지하는 룰. beacon_score(간격 지터, 연결 수, 바이트 표준편차)
+    집계는 현재 엔진이 지원하지 않아 단일 이벤트 부분(사설/루프백이 아닌 외부 목적지로의 아웃바운드 연결)만 표현했다.
+    그대로 활성화하면 모든 외부 연결에 매칭되므로 experimental 로 둔다. 상관 엔진 도입 후 재작성 대상.
+  status: experimental
+  level: medium
+  confidence: 30
+  logsource: { product: windows, category: network_connection }
+  detection:
+    selection:
+      direction: outbound
+      protocol: tcp
+    filter_private:
+      dst_ip|re: '^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|::1$|fe80:|fc|fd)'
+    condition: selection and not filter_private
+  tags: [attack.command-and-control, attack.t1071.001, attack.t1571]
+  fields: [image_path, dst_ip, dst_port, protocol, user, hostname]
+  falsepositives:
+    - 소프트웨어 업데이트 폴링, 텔레메트리, 모니터링 에이전트(목적지 알로우리스트 + 베이스라이닝)
+  references:
+    - https://attack.mitre.org/techniques/T1071/001/
+
+- id: PAW-R-0102
+  name: 원격 접속 소프트웨어 실행
+  description: >-
+    AnyDesk/TeamViewer/ScreenConnect/RustDesk/Ammyy 등 원격 접속 도구와 ngrok/cloudflared/chisel/frp 등 터널링 도구의 실행을 탐지한다.
+    공격자가 정식 도구를 C2/원격 제어 채널로 악용하는 사례(T1219). 조직 표준 설치 경로(Program Files)의 승인 도구는 제외한다.
+  status: stable
+  level: medium
+  confidence: 60
+  logsource: { product: windows, category: process_creation }
+  detection:
+    sel_remote:
+      image_path|endswith:
+        - '\anydesk.exe'
+        - '\teamviewer.exe'
+        - '\tv_w32.exe'
+        - '\tv_x64.exe'
+        - '\teamviewer_service.exe'
+        - '\screenconnect.clientservice.exe'
+        - '\screenconnect.windowsclient.exe'
+        - '\rustdesk.exe'
+        - '\ammyy.exe'
+        - '\aa_v3.exe'
+        - '\logmein.exe'
+        - '\lmiguardiansvc.exe'
+        - '\splashtop_streamer.exe'
+        - '\srserver.exe'
+        - '\supremo.exe'
+        - '\supremoservice.exe'
+        - '\ultraviewer_desktop.exe'
+        - '\rutserv.exe'
+        - '\rfusclient.exe'
+        - '\atera.agent.exe'
+        - '\ateraagent.exe'
+        - '\meshagent.exe'
+        - '\gotoassist.exe'
+        - '\zohoassist.exe'
+    sel_tunnel:
+      image_path|endswith:
+        - '\ngrok.exe'
+        - '\cloudflared.exe'
+        - '\chisel.exe'
+        - '\frpc.exe'
+        - '\bore.exe'
+        - '\pgrok.exe'
+    sel_tunnel_cmd:
+      command_line|contains: ['ngrok ', 'ngrok.exe', 'cloudflared tunnel', 'chisel client', 'frpc -c']
+    # 조직 표준 경로에 설치된 승인 도구(미승인 환경이면 이 필터를 제거)
+    filter_installed:
+      image_path|contains:
+        - '\program files\teamviewer\'
+        - '\program files (x86)\teamviewer\'
+        - '\program files (x86)\anydesk\'
+        - '\program files (x86)\screenconnect client'
+        - '\program files (x86)\splashtop\'
+        - '\program files (x86)\logmein\'
+    condition: 1 of sel_* and not filter_installed
+  tags: [attack.command-and-control, attack.t1219, attack.t1572]
+  fields: [image_path, command_line, parent_image_path, user, hostname, signature_status, sha256]
+  falsepositives:
+    - 정상 원격 지원/헬프데스크 도구(승인 도구는 filter_installed 또는 알로우리스트로 제외)
+  references:
+    - https://attack.mitre.org/techniques/T1219/
+
+- id: PAW-R-0103
+  name: 인그레스 툴 전송 (curl/wget/bitsadmin/PowerShell 다운로드)
+  description: >-
+    curl/wget 으로 URL 을 파일로 저장하거나, bitsadmin /transfer, PowerShell Invoke-WebRequest/DownloadFile/Start-BitsTransfer 로
+    외부에서 파일을 내려받는 행위를 탐지한다. certutil 은 PAW-R-0045 가 별도로 담당한다. 패키지 관리자(choco/winget)가 부모인 경우는 제외.
+  status: stable
+  level: medium
+  confidence: 60
+  logsource: { product: windows, category: process_creation }
+  detection:
+    sel_curl:
+      image_path|endswith: '\curl.exe'
+      command_line|contains: ['http://', 'https://', 'ftp://']
+    sel_curl_out:
+      command_line|contains: [' -o', '--output', '--remote-name']
+    sel_wget:
+      image_path|endswith: '\wget.exe'
+      command_line|contains: ['http://', 'https://', 'ftp://']
+    sel_bits:
+      image_path|endswith: '\bitsadmin.exe'
+      command_line|contains: ['/transfer', '/addfile']
+    sel_ps:
+      image_path|endswith: ['\powershell.exe', '\pwsh.exe']
+      command_line|contains:
+        - 'Invoke-WebRequest'
+        - 'iwr '
+        - '.DownloadFile('
+        - '.DownloadString('
+        - '.DownloadData('
+        - 'Start-BitsTransfer'
+        - 'Invoke-RestMethod'
+    # 패키지 관리자/빌드 도구가 부모인 다운로드는 제외
+    filter_pkgmgr:
+      parent_image_path|endswith: ['\choco.exe', '\chocolatey.exe', '\winget.exe', '\msbuild.exe', '\devenv.exe', '\git.exe']
+    condition: ((sel_curl and sel_curl_out) or sel_wget or sel_bits or sel_ps) and not filter_pkgmgr
+  tags: [attack.command-and-control, attack.t1105]
+  fields: [image_path, command_line, parent_image_path, user, hostname]
+  falsepositives:
+    - 소프트웨어 설치/업데이트 스크립트, 개발자의 수동 다운로드
+  references:
+    - https://attack.mitre.org/techniques/T1105/
+
+- id: PAW-R-0104
+  name: 웹셸 자식 프로세스
+  description: >-
+    IIS(w3wp.exe)/Apache(httpd.exe)/Nginx/PHP-CGI/Tomcat 등 웹 서버 워커가 cmd/powershell/whoami/net 등 셸·정찰 명령을
+    자식으로 생성하는 행위를 탐지한다. 웹 애플리케이션 취약점 악용 후 웹셸을 통한 명령 실행의 결정적 지표.
+  status: stable
+  level: high
+  confidence: 85
+  logsource: { product: windows, category: process_creation }
+  detection:
+    sel_parent_exact:
+      parent_image_path|endswith: ['\w3wp.exe', '\httpd.exe', '\nginx.exe', '\php-cgi.exe', '\php.exe', '\caddy.exe']
+    sel_parent_tomcat:
+      parent_image_path|contains: '\tomcat'
+    sel_child:
+      image_path|endswith:
+        - '\cmd.exe'
+        - '\powershell.exe'
+        - '\pwsh.exe'
+        - '\whoami.exe'
+        - '\net.exe'
+        - '\net1.exe'
+        - '\ipconfig.exe'
+        - '\systeminfo.exe'
+        - '\tasklist.exe'
+        - '\hostname.exe'
+        - '\quser.exe'
+        - '\nltest.exe'
+        - '\arp.exe'
+        - '\wscript.exe'
+        - '\cscript.exe'
+        - '\mshta.exe'
+        - '\rundll32.exe'
+        - '\regsvr32.exe'
+        - '\certutil.exe'
+        - '\bitsadmin.exe'
+        - '\wmic.exe'
+        - '\schtasks.exe'
+        - '\sc.exe'
+        - '\vssadmin.exe'
+        - '\curl.exe'
+    condition: 1 of sel_parent_* and sel_child
+  tags: [attack.command-and-control, attack.persistence, attack.t1505.003]
+  fields: [parent_image_path, image_path, command_line, user, integrity_level, hostname]
+  falsepositives:
+    - 거의 없음(일부 웹 앱이 정상적으로 외부 프로세스를 호출하는 경우 앱별 알로우리스트)
+  references:
+    - https://attack.mitre.org/techniques/T1505/003/

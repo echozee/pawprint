@@ -1,0 +1,207 @@
+# Pawprint 기본 룰팩: Impact (영향/파괴, TA0040)
+# 출처: docs/DEFAULT_RULES.md §3.12 (PAW-R-0120 ~ PAW-R-0124)
+# 랜섬웨어 전형 행위(복구 방해 → 서비스 중지 → 대량 암호화)를 단일 이벤트 지표로 분리해 둔다.
+- id: PAW-R-0120
+  name: 볼륨 섀도 복사본 삭제
+  description: >-
+    vssadmin delete shadows / resize shadowstorage, wmic shadowcopy delete, PowerShell Win32_ShadowCopy Delete 로
+    볼륨 섀도 복사본을 삭제하거나 저장 공간을 줄여 사실상 제거하는 복구 방해 행위를 탐지한다. 랜섬웨어 암호화 직전의 전형적 행위.
+  status: stable
+  level: critical
+  confidence: 90
+  logsource: { product: windows, category: process_creation }
+  detection:
+    selection_vss:
+      image_path|endswith: '\vssadmin.exe'
+      command_line|contains|all: ['delete', 'shadows']
+    selection_resize:
+      image_path|endswith: '\vssadmin.exe'
+      command_line|contains|all: ['resize', 'shadowstorage', '/maxsize=']
+    selection_wmic:
+      image_path|endswith: '\wmic.exe'
+      command_line|contains|all: ['shadowcopy', 'delete']
+    selection_ps:
+      command_line|contains|all: ['win32_shadowcopy', 'delete']
+    selection_diskshadow:
+      image_path|endswith: '\diskshadow.exe'
+      command_line|contains|all: ['delete', 'shadows']
+    condition: 1 of selection_*
+  tags: [attack.impact, attack.t1490]
+  fields: [image_path, command_line, parent_image_path, user, hostname]
+  falsepositives:
+    - 거의 없음(정상 백업 솔루션은 자체 API 사용, 디스크 정리 목적의 수동 삭제는 드묾)
+  references:
+    - https://attack.mitre.org/techniques/T1490/
+
+- id: PAW-R-0121
+  name: 복구 비활성화 (bcdedit)
+  description: >-
+    bcdedit 로 Windows 복구 환경을 끄거나(recoveryenabled no) 부팅 실패 시 자동 복구를 무시하도록(bootstatuspolicy ignoreallfailures)
+    설정하는 행위를 탐지한다. 랜섬웨어가 복구 수단을 차단하는 전형적 단계.
+  status: stable
+  level: high
+  confidence: 90
+  logsource: { product: windows, category: process_creation }
+  detection:
+    img:
+      image_path|endswith: '\bcdedit.exe'
+    opt_recovery:
+      command_line|contains|all: ['recoveryenabled', 'no']
+    opt_policy:
+      command_line|contains|all: ['bootstatuspolicy', 'ignoreallfailures']
+    condition: img and 1 of opt_*
+  tags: [attack.impact, attack.t1490]
+  fields: [image_path, command_line, parent_image_path, user, hostname]
+  falsepositives:
+    - 거의 없음(일부 이미징/키오스크 구성 스크립트)
+  references:
+    - https://attack.mitre.org/techniques/T1490/
+
+- id: PAW-R-0122
+  name: 백업/보안 서비스 중지
+  description: >-
+    net stop / sc stop / sc config start= disabled / PowerShell Stop-Service 로 DB·백업·보안 제품 서비스를 중지하는 행위를 탐지한다.
+    랜섬웨어가 잠긴 파일을 암호화하고 복구·방어를 무력화하기 위해 선행한다. 원문의 "다수 서비스" 카운트는 표현할 수 없어
+    대상 서비스명 목록 기반 단일 이벤트로 축약했다.
+  status: stable
+  level: high
+  confidence: 65
+  logsource: { product: windows, category: process_creation }
+  detection:
+    tool_net:
+      image_path|endswith: ['\net.exe', '\net1.exe']
+      command_line|contains: ' stop '
+    tool_sc:
+      image_path|endswith: '\sc.exe'
+      command_line|contains: [' stop ', 'start= disabled', 'start=disabled']
+    tool_ps:
+      command_line|contains: ['Stop-Service', 'Set-Service']
+    svc:
+      command_line|contains:
+        - 'mssql'
+        - 'sqlserver'
+        - 'sqlwriter'
+        - 'sqlagent'
+        - 'mysql'
+        - 'postgres'
+        - 'oracle'
+        - 'msexchange'
+        - 'veeam'
+        - 'acronis'
+        - 'backupexec'
+        - 'bedbg'
+        - 'vss'
+        - 'swprv'
+        - 'wbengine'
+        - 'sophos'
+        - 'mcafee'
+        - 'mcshield'
+        - 'symantec'
+        - 'sepmaster'
+        - 'windefend'
+        - 'wdnissvc'
+        - 'sense'
+        - 'kavfs'
+        - 'klnagent'
+        - 'trend'
+        - 'ntrtscan'
+        - 'crowdstrike'
+        - 'csfalcon'
+        - 'cylance'
+        - 'sentinel'
+        - 'carbonblack'
+        - 'eventlog'
+    condition: 1 of tool_* and svc
+  tags: [attack.impact, attack.defense-evasion, attack.t1489, attack.t1562.001]
+  fields: [image_path, command_line, parent_image_path, user, hostname]
+  falsepositives:
+    - 유지보수/패치 작업 중 서비스 중지(변경 관리 시간대·관리 계정 알로우리스트)
+  references:
+    - https://attack.mitre.org/techniques/T1489/
+
+- id: PAW-R-0123
+  name: 대량 파일 암호화 행위 (랜섬웨어)
+  description: >-
+    랜섬노트(how_to_decrypt, restore-my-files, readme_to_decrypt 등) 파일 생성과 알려진 랜섬웨어 확장자(.locked/.encrypted/.lockbit 등)로의
+    이름변경을 탐지한다. 원문의 "단일 프로세스가 2분 내 100개 이상 파일 수정 + 확장자 일괄 변경" 카운트 조건은 엔진이 집계를
+    지원하지 않아 제외했고, 단일 이벤트로 식별 가능한 노트/확장자 지표만 남겼다. 원문대로 test 상태로 둔다.
+  status: test
+  level: critical
+  confidence: 70
+  logsource: { product: windows, category: file_event }
+  detection:
+    sel_note:
+      file_operation: ['create', 'write', 'rename']
+      file_path|re: '\\[^\\]*(how[-_ ]?to[-_ ]?(decrypt|restore|recover|back)|decrypt[-_ ]?(instruction|info|file|my|your|note|help)|restore[-_ ]?(my|your)[-_ ]?files|recover[-_ ]?(my|your)?[-_ ]?files|readme[-_ ]?(to|for)?[-_ ]?(decrypt|restore|recover|unlock)|your[-_ ]?files[-_ ]?(are|were|have)|files[-_ ]?encrypted|ransom[-_ ]?note|read[-_ ]?me[-_ ]?(now|unlock|decrypt))[^\\]*\.(txt|html|hta)$'
+    sel_ext:
+      file_operation: rename
+      file_path|endswith:
+        - '.locked'
+        - '.encrypted'
+        - '.encrypt'
+        - '.crypted'
+        - '.crypt'
+        - '.cryp1'
+        - '.lockbit'
+        - '.abcd'
+        - '.akira'
+        - '.conti'
+        - '.ryk'
+        - '.ryuk'
+        - '.wncry'
+        - '.wcry'
+        - '.blackbasta'
+        - '.basta'
+        - '.play'
+        - '.royal'
+        - '.hive'
+        - '.clop'
+        - '.cl0p'
+        - '.revil'
+        - '.sodinokibi'
+        - '.maze'
+        - '.egregor'
+        - '.darkside'
+        - '.blackcat'
+        - '.alphv'
+        - '.phobos'
+        - '.dharma'
+        - '.makop'
+        - '.medusa'
+        - '.8base'
+        - '.qilin'
+        - '.rhysida'
+        - '.id-'
+    # 보안 제품/백업 복원/문서 변환 도구의 대량 파일 작업은 제외
+    filter_tools:
+      image_path|endswith: ['\msmpeng.exe', '\wbengine.exe', '\veeamagent.exe', '\onedrive.exe', '\dropbox.exe']
+    condition: 1 of sel_* and not filter_tools
+  tags: [attack.impact, attack.t1486]
+  fields: [file_operation, file_path, old_file_path, image_path, user, hostname]
+  falsepositives:
+    - 대량 파일 변환/인덱싱/백업 복원 작업(프로세스 알로우리스트 + 임계값), 랜섬웨어 모의 훈련 도구
+  references:
+    - https://attack.mitre.org/techniques/T1486/
+
+- id: PAW-R-0124
+  name: 백업 카탈로그 삭제 (wbadmin)
+  description: >-
+    wbadmin delete catalog / delete backup / delete systemstatebackup 으로 Windows 백업 카탈로그와 백업본을 삭제하는 복구 방해 행위를 탐지한다.
+    섀도 복사본 삭제(PAW-R-0120)와 함께 랜섬웨어의 복구 차단 단계에서 나타난다.
+  status: stable
+  level: high
+  confidence: 85
+  logsource: { product: windows, category: process_creation }
+  detection:
+    img:
+      image_path|endswith: '\wbadmin.exe'
+      command_line|contains: 'delete'
+    target:
+      command_line|contains: ['catalog', 'backup']
+    condition: img and target
+  tags: [attack.impact, attack.t1490]
+  fields: [image_path, command_line, parent_image_path, user, hostname]
+  falsepositives:
+    - 백업 관리자의 수동 카탈로그 정리(변경 관리 시간대·관리 계정 알로우리스트)
+  references:
+    - https://attack.mitre.org/techniques/T1490/
