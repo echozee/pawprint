@@ -1,0 +1,81 @@
+syntax = "proto3";
+package pawprint.v1;
+option go_package = "pawprint/server/pkg/protogen/pawprintv1;pawprintv1";
+
+import "common.proto";
+
+// 모든 이벤트가 공유하는 공통 필드 (docs/LOG_SCHEMA.md 2장, OSSEM CDM/ECS 정렬)
+message EventCommon {
+  string event_id = 1;
+  EventType event_type = 2;
+  string action = 3;
+  int64 timestamp_utc = 4;             // epoch nanoseconds (observed)
+  string host_id = 5;
+  string hostname = 6;
+  string sensor_version = 7;
+  string process_guid = 8;
+  uint32 pid = 9;
+  uint32 ppid = 10;
+  string parent_process_guid = 11;
+  string image_path = 12;
+  string command_line = 13;
+  string parent_image_path = 14;
+  string user = 15;
+  string user_sid = 16;
+  IntegrityLevel integrity_level = 17;
+  uint32 session_id = 18;
+  SignatureStatus signature_status = 19;
+  string sha256 = 20;
+}
+
+// 유형별 상세 (LOG_SCHEMA 3장). 측면 이동 상관에 필요한 키를 포함한다.
+message ProcessCreate { string token_elevation = 1; }
+message ProcessTerminate { int32 exit_code = 1; }
+message ThreadCreate { uint32 target_pid = 1; bool remote = 2; string start_address = 3; }
+message ImageLoad { string loaded_path = 1; bool signed = 2; }
+message FileEvent { string file_path = 1; string op = 2; }               // create/write/delete/rename
+message RegistryEvent { string registry_key = 1; string registry_value = 2; string op = 3; }
+message NetworkConnect { string direction = 1; string protocol = 2; string local_ip = 3; uint32 local_port = 4; string dst_ip = 5; uint32 dst_port = 6; string src_host = 7; }
+message DnsQuery { string query_name = 1; string query_type = 2; repeated string answers = 3; }
+message ProcessAccess { string target_image = 1; uint32 target_pid = 2; string access = 3; }   // LSASS 등
+message NamedPipe { string pipe_name = 1; string op = 2; }
+message WmiActivity { string operation = 1; string query = 2; string consumer = 3; }
+message ScriptBlock { string script_text = 1; string engine = 2; }      // PowerShell/AMSI
+message AuthLogon { uint32 logon_type = 1; string account = 2; string src_host = 3; string dst_host = 4; }
+message ServiceInstall { string service_name = 1; string image_path = 2; string start_type = 3; }
+message ScheduledTask { string task_name = 1; string action = 2; string trigger = 3; }
+
+message Event {
+  EventCommon common = 1;
+  oneof payload {
+    ProcessCreate process_create = 10;
+    ProcessTerminate process_terminate = 11;
+    ThreadCreate thread_create = 12;
+    ImageLoad image_load = 13;
+    FileEvent file_event = 14;
+    RegistryEvent registry_event = 15;
+    NetworkConnect network_connect = 16;
+    DnsQuery dns_query = 17;
+    ProcessAccess process_access = 18;
+    NamedPipe named_pipe = 19;
+    WmiActivity wmi_activity = 20;
+    ScriptBlock script_block = 21;
+    AuthLogon auth_logon = 22;
+    ServiceInstall service_install = 23;
+    ScheduledTask scheduled_task = 24;
+  }
+}
+
+message EventBatch {
+  repeated Event events = 1;
+  uint32 dropped = 2;
+}
+
+message Heartbeat {
+  string host_id = 1;
+  string sensor_version = 2;
+  bool driver_ok = 3;
+  int32 queue_len = 4;
+  uint64 dropped = 5;
+  bool isolated = 6;
+}

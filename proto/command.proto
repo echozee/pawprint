@@ -1,0 +1,60 @@
+syntax = "proto3";
+package pawprint.v1;
+option go_package = "pawprint/server/pkg/protogen/pawprintv1;pawprintv1";
+
+// 대응 명령 (docs/REQUIREMENTS.md RS, docs/IMPLEMENTATION.md 4.3)
+enum CommandType {
+  COMMAND_TYPE_UNSPECIFIED = 0;
+  KILL_PROCESS = 1;
+  COLLECT_FILE = 2;
+  DELETE_FILE = 3;
+  BLOCK_NETWORK = 4;     // 특정 IP/포트 차단
+  ISOLATE_HOST = 5;      // 호스트 격리 (서버 통신만 허용)
+  UNISOLATE_HOST = 6;
+}
+
+enum CommandState {
+  COMMAND_STATE_UNSPECIFIED = 0;
+  QUEUED = 1;
+  SENT = 2;
+  ACKED = 3;
+  RUNNING = 4;
+  DONE = 5;
+  FAILED = 6;
+}
+
+message Command {
+  string command_id = 1;
+  CommandType type = 2;
+  map<string, string> args = 3;      // pid, path, ip, port ...
+  bytes server_signature = 4;        // ed25519 서명 (명령 위조 방지)
+  string issued_by = 5;
+  int64 issued_at = 6;
+  string threat_id = 7;
+  string host_id = 8;
+}
+
+message CommandResult {
+  string command_id = 1;
+  CommandState state = 2;
+  string message = 3;
+  int64 completed_at = 4;
+}
+
+// COLLECT_FILE 업로드용 (50MB 초과 시 분할, AES-256 암호화 후 전송)
+message FileChunk {
+  string command_id = 1;
+  string file_name = 2;
+  uint32 seq = 3;
+  bool last = 4;
+  bytes data = 5;
+  string sha256 = 6;
+}
+
+// 룰/수집 수준 핫리로드
+message Config {
+  repeated string enabled_rule_packs = 1;
+  uint32 collection_level = 2;        // 0=최소 .. 3=최대
+}
+
+message Ack { string ref_id = 1; bool ok = 2; }

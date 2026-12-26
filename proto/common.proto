@@ -1,0 +1,27 @@
+syntax = "proto3";
+package pawprint.v1;
+option go_package = "pawprint/server/pkg/protogen/pawprintv1;pawprintv1";
+
+// 공통 열거형 (docs/LOG_SCHEMA.md 5장)
+enum EventType {
+  EVENT_TYPE_UNSPECIFIED = 0;
+  PROCESS_CREATE = 1;
+  PROCESS_TERMINATE = 2;
+  THREAD_CREATE = 3;
+  IMAGE_LOAD = 4;
+  FILE_EVENT = 5;
+  REGISTRY_EVENT = 6;
+  NETWORK_CONNECT = 7;
+  DNS_QUERY = 8;
+  PROCESS_ACCESS = 9;
+  NAMED_PIPE = 10;
+  WMI_ACTIVITY = 11;
+  SCRIPT_BLOCK = 12;
+  AUTH_LOGON = 13;
+  SERVICE_INSTALL = 14;
+  SCHEDULED_TASK = 15;
+}
+
+enum Severity { SEVERITY_UNSPECIFIED = 0; LOW = 1; MEDIUM = 2; HIGH = 3; CRITICAL = 4; }
+enum SignatureStatus { SIG_UNSPECIFIED = 0; SIG_UNSIGNED = 1; SIG_VALID = 2; SIG_INVALID = 3; SIG_EXPIRED = 4; }
+enum IntegrityLevel { INTEGRITY_UNSPECIFIED = 0; UNTRUSTED = 1; LOW_IL = 2; MEDIUM_IL = 3; HIGH_IL = 4; SYSTEM_IL = 5; }

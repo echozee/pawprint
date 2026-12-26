@@ -1,0 +1,44 @@
+syntax = "proto3";
+package pawprint.v1;
+option go_package = "pawprint/server/pkg/protogen/pawprintv1;pawprintv1";
+
+import "event.proto";
+import "command.proto";
+
+// 센서 등록: 1회용 토큰 → 클라이언트 인증서/세션 발급
+message EnrollRequest {
+  string enroll_token = 1;
+  string hostname = 2;
+  string os = 3;
+  string ip = 4;
+  string sensor_version = 5;
+}
+message EnrollReply {
+  string host_id = 1;
+  string agent_token = 2;
+  string server_key_id = 3;   // 명령 서명 검증용 공개키 식별자
+}
+
+// 센서 → 서버
+message AgentMessage {
+  oneof body {
+    EventBatch events = 1;
+    Heartbeat heartbeat = 2;
+    CommandResult result = 3;
+    FileChunk file = 4;
+  }
+}
+// 서버 → 센서
+message ServerMessage {
+  oneof body {
+    Ack ack = 1;
+    Command command = 2;
+    Config config = 3;
+  }
+}
+
+// 센서가 NAT 뒤에 있어도 서버가 명령을 밀어넣을 수 있도록 단일 양방향 스트림을 쓴다.
+service AgentGateway {
+  rpc Connect(stream AgentMessage) returns (stream ServerMessage);
+  rpc Enroll(EnrollRequest) returns (EnrollReply);
+}

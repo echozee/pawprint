@@ -1,0 +1,14 @@
+# buf 코드 생성 설정.
+# 설치: go install github.com/bufbuild/buf/cmd/buf@v1.47.2
+#       go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+#       go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
+# 실행: cd proto && buf generate
+# C++(센서)용은 protoc --cpp_out / --grpc_out 로 별도 생성한다 (agent/README.md 참고).
+version: v1
+plugins:
+  - plugin: go
+    out: ../server/pkg/protogen
+    opt: paths=source_relative
+  - plugin: go-grpc
+    out: ../server/pkg/protogen
+    opt: paths=source_relative
