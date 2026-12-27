@@ -12,7 +12,7 @@ Unicode true
 
 ; ---- 페이로드 소스 폴더(빌드 산출물) ----
 !define PAYLOAD "..\dist\pawprint-sensor-installer"
-!define DEFAULT_SERVER "http://10.0.0.20:8090"
+!define DEFAULT_SERVER "http://127.0.0.1:8080"
 
 Name "Pawprint EDR Sensor"
 OutFile "PawprintSensorSetup.exe"
@@ -61,7 +61,7 @@ Function ServerPageCreate
   ${If} $Dialog == error
     Abort
   ${EndIf}
-  ${NSD_CreateLabel} 0 0 100% 24u "서버 베이스 URL (끝에 슬래시 없이). 예: http://10.0.0.20:8090"
+  ${NSD_CreateLabel} 0 0 100% 24u "서버 베이스 URL (끝에 슬래시 없이). 예: http://edr.example.com:8443"
   Pop $0
   ${NSD_CreateText} 0 28u 100% 13u "$ServerUrl"
   Pop $UrlText

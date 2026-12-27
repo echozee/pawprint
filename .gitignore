@@ -33,3 +33,5 @@ Thumbs.db
 
 # 외부 벤더 소스(용량 큰 amalgamation) - agent/third_party/README.md 참고
 agent/third_party/sqlite/
+# 이 PC 의 VM 주소·경로(형식은 .claude/vm/vm-config.example.psd1 참고)
+.claude/vm/vm-config.psd1

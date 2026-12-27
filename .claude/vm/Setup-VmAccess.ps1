@@ -98,7 +98,7 @@ foreach ($name in $Target) {
         # ---- 연결 테스트 ----
         if ($SkipTest) { $summary[$name] = '저장됨(테스트 생략)'; continue }
         if ([string]::IsNullOrWhiteSpace($t.Address)) {
-            Write-Host "IP 가 아직 vm-config.psd1 에 없어 연결 테스트는 생략(부팅 후 Claude 가 실측해 기입)." -ForegroundColor Yellow
+            Write-Host "IP 가 아직 설정에 없어 연결 테스트는 생략(부팅 후 Initialize-PawVmConfig -Force 로 기입)." -ForegroundColor Yellow
             $summary[$name] = '저장됨(IP 미정)'
         } elseif (-not (Test-PortQuick $t.Address 5985)) {
             # VM 이 켜져 있으면 게스트 복붙 없이 vmrun(VMware Tools)으로 WinRM 설정을 밀어넣어 실행한다

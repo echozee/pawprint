@@ -16,6 +16,121 @@ $script:Sessions = @{}
 
 # ---------------------------------------------------------------- 설정·자격증명
 
+function Initialize-PawVmConfig {
+    <#
+    .SYNOPSIS vm-config.psd1 을 대화식으로 만든다(없을 때 자동 호출).
+    .DESCRIPTION
+      IP·VMX 경로는 사람마다 다르고 저장소에 넣을 값이 아니라서, 예시 파일
+      vm-config.example.psd1 의 기본값을 보여 주며 하나씩 물어 채운다.
+      엔터만 치면 괄호 안 기본값을 쓴다. 비밀값은 여기서 받지 않는다
+      (Setup-VmAccess.ps1 이 DPAPI 로 따로 저장한다).
+    #>
+    [CmdletBinding()]
+    param([switch]$Force)
+
+    if ((Test-Path $script:ConfigPath) -and -not $Force) { return $script:ConfigPath }
+
+    $examplePath = Join-Path $PSScriptRoot 'vm-config.example.psd1'
+    if (-not (Test-Path $examplePath)) {
+        throw "예시 설정이 없다: $examplePath"
+    }
+    if (-not [Environment]::UserInteractive -or [Console]::IsInputRedirected) {
+        throw "설정 파일이 없다: $script:ConfigPath`n대화형 창에서 Initialize-PawVmConfig 를 실행하거나, $examplePath 를 복사해 채워라."
+    }
+
+    $ex = Import-PowerShellDataFile -Path $examplePath
+
+    function Read-PawValue {
+        param([string]$Label, [string]$Default, [switch]$AllowEmpty)
+        while ($true) {
+            $prompt = if ([string]::IsNullOrEmpty($Default)) { "  $Label" } else { "  $Label [$Default]" }
+            $v = Read-Host $prompt
+            if ([string]::IsNullOrWhiteSpace($v)) { $v = $Default }
+            if ($AllowEmpty -or -not [string]::IsNullOrWhiteSpace($v)) { return $v.Trim() }
+            Write-Host '    값이 필요하다.' -ForegroundColor Yellow
+        }
+    }
+
+    Write-Host ''
+    Write-Host 'Pawprint VM 설정을 만든다. 엔터는 [기본값] 사용.' -ForegroundColor Cyan
+    Write-Host "저장 위치: $script:ConfigPath (저장소에 올라가지 않는다)" -ForegroundColor DarkGray
+    Write-Host ''
+
+    $cfg = @{
+        DefaultTarget = $ex.DefaultTarget
+        VmrunPath     = Read-PawValue -Label 'vmrun.exe 경로' -Default $ex.VmrunPath
+        CredDir       = $ex.CredDir
+        Targets       = @{}
+    }
+
+    foreach ($name in @('stella', 'win10', 'server')) {
+        $t = $ex.Targets[$name].Clone()
+        Write-Host ''
+        Write-Host "[$name] $($t.DisplayName)" -ForegroundColor Cyan
+        $allowEmpty = ($name -eq 'win10')   # 두 번째 호스트는 나중에 채워도 된다
+        $t['Address'] = Read-PawValue -Label 'IP 주소' -Default '' -AllowEmpty:$allowEmpty
+        $t['Vmx']     = Read-PawValue -Label '.vmx 경로' -Default $t.Vmx
+        if ($t.Kind -eq 'windows') {
+            $enc = Read-PawValue -Label '암호화된 VM 인가? (y/n)' -Default $(if ($t.Encrypted) { 'y' } else { 'n' })
+            $t['Encrypted'] = ($enc -match '^[yY]')
+        }
+        if ($t.Kind -eq 'linux') {
+            $t['SshUser'] = Read-PawValue -Label 'ssh 사용자' -Default $t.SshUser
+        }
+        $cfg.Targets[$name] = $t
+    }
+
+    $serverAddr = $cfg.Targets['server'].Address
+    $defaultApi = if ([string]::IsNullOrWhiteSpace($serverAddr)) { $ex.ServerApi } else { "http://${serverAddr}:8090" }
+    Write-Host ''
+    $cfg['ServerApi'] = Read-PawValue -Label '서버 API 주소' -Default $defaultApi
+
+    Write-PawVmConfigFile -Config $cfg -Path $script:ConfigPath
+    $script:Config = $null
+    Write-Host ''
+    Write-Host "만들었다: $script:ConfigPath" -ForegroundColor Green
+    return $script:ConfigPath
+}
+
+function Write-PawVmConfigFile {
+    <#
+    .SYNOPSIS 설정 해시테이블을 psd1 로 쓴다(UTF-8 BOM, 작은따옴표 이스케이프).
+    #>
+    [CmdletBinding()]
+    param([hashtable]$Config, [string]$Path)
+
+    $q = { param($v) "'" + ("$v" -replace "'", "''") + "'" }
+    $sb = [Text.StringBuilder]::new()
+    [void]$sb.AppendLine('# Pawprint VM 접속 설정 — 이 PC 전용(저장소에 넣지 않는다).')
+    [void]$sb.AppendLine('# 다시 만들려면: Import-Module .\.claude\vm\PawVm.psm1 -Force; Initialize-PawVmConfig -Force')
+    [void]$sb.AppendLine('# 비밀값은 %LOCALAPPDATA%\Pawprint\*.xml (DPAPI) 에 있다.')
+    [void]$sb.AppendLine('@{')
+    [void]$sb.AppendLine("    DefaultTarget = $(& $q $Config.DefaultTarget)")
+    [void]$sb.AppendLine("    VmrunPath     = $(& $q $Config.VmrunPath)")
+    [void]$sb.AppendLine("    CredDir       = $(& $q $Config.CredDir)")
+    [void]$sb.AppendLine("    ServerApi     = $(& $q $Config.ServerApi)")
+    [void]$sb.AppendLine('')
+    [void]$sb.AppendLine('    Targets = @{')
+    foreach ($name in ($Config.Targets.Keys | Sort-Object)) {
+        $t = $Config.Targets[$name]
+        [void]$sb.AppendLine("        $name = @{")
+        foreach ($k in ($t.Keys | Sort-Object)) {
+            if ($k -eq 'Name') { continue }
+            $v = $t[$k]
+            $rendered = if ($v -is [bool]) { if ($v) { '$true' } else { '$false' } } else { & $q $v }
+            [void]$sb.AppendLine(("            {0,-11} = {1}" -f $k, $rendered))
+        }
+        [void]$sb.AppendLine('        }')
+    }
+    [void]$sb.AppendLine('    }')
+    [void]$sb.AppendLine('}')
+
+    $dir = Split-Path -Parent $Path
+    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+    [IO.File]::WriteAllText($Path, $sb.ToString(), (New-Object Text.UTF8Encoding $true))
+}
+
+
 function Get-PawVmConfig {
     <#
     .SYNOPSIS vm-config.psd1 전체를 돌려준다(한 번만 읽고 캐시).
@@ -25,7 +140,8 @@ function Get-PawVmConfig {
 
     if ($null -eq $script:Config) {
         if (-not (Test-Path $script:ConfigPath)) {
-            throw "설정 파일이 없다: $script:ConfigPath"
+            # IP·VMX 경로는 PC 마다 달라 저장소에 두지 않는다. 첫 실행에서 물어 만든다.
+            Initialize-PawVmConfig | Out-Null
         }
         $script:Config = Import-PowerShellDataFile -Path $script:ConfigPath
     }
@@ -386,7 +502,7 @@ function Wait-PawVmPort {
 
     $t = Get-PawVmTarget -Target $Target
     if ([string]::IsNullOrWhiteSpace($t.Address)) {
-        throw "$($t.Name) 의 Address 가 비어 있다. vm-config.psd1 을 채워라."
+        throw "$($t.Name) 의 Address 가 비어 있다. Initialize-PawVmConfig -Force 로 다시 입력해라."
     }
 
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
@@ -462,7 +578,7 @@ function New-PawVmSession {
     }
 
     if ([string]::IsNullOrWhiteSpace($t.Address)) {
-        throw "$($t.Name) 의 Address 가 비어 있다. vm-config.psd1 을 채워라."
+        throw "$($t.Name) 의 Address 가 비어 있다. Initialize-PawVmConfig -Force 로 다시 입력해라."
     }
 
     $cred = Get-PawVmCredential -Target $t.Name
@@ -604,7 +720,7 @@ function Get-PawServerApi {
 }
 
 Export-ModuleMember -Function `
-    Get-PawVmConfig, Get-PawVmTarget, Get-PawVmCredDir, Get-PawVmCredential, Get-PawVmEncryptionPassword, `
+    Initialize-PawVmConfig, Get-PawVmConfig, Get-PawVmTarget, Get-PawVmCredDir, Get-PawVmCredential, Get-PawVmEncryptionPassword, `
     Invoke-PawVmrun, Copy-PawVmFileTools, Invoke-PawVmTools, Install-PawGuestWinRM, `
     Get-PawVmState, Start-PawVm, Stop-PawVm, `
     Get-PawVmSnapshot, New-PawVmSnapshot, Restore-PawVmSnapshot, `

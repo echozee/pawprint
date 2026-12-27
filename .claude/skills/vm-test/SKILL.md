@@ -7,10 +7,11 @@ description: Pawprint 테스트 VM 에 빌드 산출물을 배포·설치하고 
 
 모든 조작은 `.claude\vm\PawVm.psm1` 을 통해 한다. 통로는 WinRM(명령·파일, stdout 그대로,
 관리자 토큰이라 UAC 없음) + vmrun(전원·스냅샷, 암호화 VM 은 -vp 자동 처리). 설정은
-`.claude\vm\vm-config.psd1`, 비밀값은 `%LOCALAPPDATA%\Pawprint\*.xml`(DPAPI, 리포 밖).
+`.claude\vm\vm-config.psd1`(저장소 밖. 없으면 `Initialize-PawVmConfig` 가 물어서 만든다.
+형식은 `vm-config.example.psd1` 참고), 비밀값은 `%LOCALAPPDATA%\Pawprint\*.xml`(DPAPI, 리포 밖).
 
-타깃: `stella`(Win11, 10.0.0.10, 기존 센서 설치됨, **VMware 암호화 VM**),
-`win10`(두 번째 호스트 후보, Address 미정), `server`(Ubuntu, 10.0.0.20, ssh 키 인증).
+타깃: `stella`(Win11, 기존 센서 설치됨, **VMware 암호화 VM**),
+`win10`(두 번째 호스트 후보), `server`(Ubuntu, ssh 키 인증). 주소·경로는 설정 파일에서 읽는다.
 
 ## 기본 명령 패턴
 
@@ -51,7 +52,7 @@ Import-Module .\.claude\vm\PawVm.psm1 -Force; <명령>
 5. BSOD/행 걸림 의심 시: `Restore-PawVmSnapshot` 후 `-FromGuest` 로
    `C:\Windows\Minidump\*.dmp` 회수 → 스냅샷으로 되돌린 뒤 WinDbg 로 분석.
 6. win10 타깃 첫 사용 시: VM 켜고 IP 실측(`Invoke-PawVmTools -Target win10 -Command 'ipconfig'`
-   또는 vmrun getGuestIPAddress) → `vm-config.psd1` 의 Address 채움 →
+   또는 vmrun getGuestIPAddress) → `Initialize-PawVmConfig -Force` 로 Address 채움 →
    `Install-PawGuestWinRM -Target win10`. 자격증명이 없으면 사용자에게 `setup-vm.cmd win10` 안내.
 
 ## 1회 설정이 안 되어 있을 때
