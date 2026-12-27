@@ -9,7 +9,8 @@ Push-Location (Join-Path $root "server")
 
 Write-Host "[1/2] Pawprint 올인원 서버 기동 (:8080) — 콘솔: http://localhost:8080/" -ForegroundColor Cyan
 $console = Join-Path $root "prototype\server-ui.html"
-Start-Process -FilePath "go" -ArgumentList @("run", "./cmd/pawprint", "-addr", ":8080", "-console", "`"$console`"")
+$rules = Join-Path $root "rules"
+Start-Process -FilePath "go" -ArgumentList @("run", "./cmd/pawprint", "-addr", ":8080", "-console", "`"$console`"", "-rules", "`"$rules`"")
 
 Start-Sleep -Seconds 3
 Write-Host "[2/2] 레퍼런스 에이전트 실행 (샘플 공격 체인 업로드 → 탐지 생성)" -ForegroundColor Cyan
