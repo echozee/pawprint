@@ -150,7 +150,7 @@ func (s *Service) handleResults(w http.ResponseWriter, r *http.Request) {
 			CommandID: res.CommandID,
 			Type:      contract.CmdKillProcess,
 			IssuedBy:  "sensor-local",
-			IssuedAt:  time.Now().UnixNano(),
+			IssuedAt:  time.Now().Unix(), // 초 단위 — 분석가 명령(apisvc)과 같은 필드로 정렬·표시한다
 			ThreatID:  "THR-" + res.HostID + "-" + res.ProcessGUID,
 			HostID:    res.HostID,
 			State:     res.State,

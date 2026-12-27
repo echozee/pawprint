@@ -111,7 +111,7 @@ type Command struct {
 	Args            map[string]string `json:"args,omitempty"` // pid, path, ip, port ...
 	ServerSignature string            `json:"server_signature,omitempty"` // ed25519 (MVP 미구현)
 	IssuedBy        string            `json:"issued_by"`
-	IssuedAt        int64             `json:"issued_at"`
+	IssuedAt        int64             `json:"issued_at"` // Unix epoch 초
 	ThreatID        string            `json:"threat_id,omitempty"`
 	HostID          string            `json:"host_id"`
 	State           CommandState      `json:"state"`
