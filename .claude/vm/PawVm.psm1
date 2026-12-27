@@ -1,6 +1,6 @@
 ﻿# Pawprint VM 조작 공용 모듈
 #
-# 통로 두 가지를 쓴다 (HANDOFF §3.4):
+# 통로 두 가지를 쓴다:
 #   - WinRM(PowerShell Remoting): 게스트 안 명령 실행·파일 전송. stdout 을 그대로 받고
 #     관리자 토큰으로 돌아 UAC 창이 뜨지 않는다. 게스트가 켜져 있고 네트워크가 살아야 한다.
 #   - vmrun: 전원·스냅샷·복구. 네트워크와 무관. 암호화 VM 은 -vp 암호가 필요하다.
@@ -337,7 +337,7 @@ function Get-PawVmSnapshot {
 
 function New-PawVmSnapshot {
     <#
-    .SYNOPSIS 스냅샷을 만든다. 커널 드라이버 새 빌드 설치 전에는 반드시 찍는다(HANDOFF §4).
+    .SYNOPSIS 스냅샷을 만든다. 커널 드라이버 새 빌드 설치 전에는 반드시 찍는다.
     #>
     [CmdletBinding()]
     param(
@@ -547,7 +547,7 @@ function Invoke-PawSsh {
     $dest = "$($t.SshUser)@$($t.Address)"
     $out = & ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new $dest $Command 2>&1
     if ($LASTEXITCODE -ne 0) {
-        throw "[$($t.Name)] ssh 실패(exit $LASTEXITCODE): $($out -join '; ')`nssh 키가 없으면 HANDOFF §3.2 참고."
+        throw "[$($t.Name)] ssh 실패(exit $LASTEXITCODE): $($out -join '; ')`nssh 키가 없으면 Setup-VmAccess.ps1 로 먼저 등록할 것."
     }
     return $out
 }

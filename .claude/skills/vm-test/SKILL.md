@@ -40,7 +40,7 @@ Import-Module .\.claude\vm\PawVm.psm1 -Force; <명령>
 
 1. **새 커널 드라이버 빌드를 설치할 때는 반드시** ① 설치 전 `-Snapshot` ② `-DriverDemandStart`
    (sc config PawDrv start= demand) ③ 재부팅·동작 검증 후에야
-   `Invoke-PawVm { sc.exe config PawDrv start= auto }` (CLAUDE.md·HANDOFF §4).
+   `Invoke-PawVm { sc.exe config PawDrv start= auto }` (CLAUDE.md 의 드라이버 검증 규칙).
 2. 발화 테스트는 무해 명령만(기본 `certutil -encode` → PAW-R-0043). vssadmin·net stop 류 금지.
 3. Ubuntu `sudo` 는 비대화형으로 불가 — 빌드까지만 하고 redeploy.sh 한 줄은 사용자에게 출력해
    직접 실행하게 한다(Deploy-Server.ps1 이 해 준다).
@@ -49,7 +49,7 @@ Import-Module .\.claude\vm\PawVm.psm1 -Force; <명령>
    `Install-PawGuestWinRM -Target <이름>` 으로 직접 설치(vmrun 경유라 WinRM 불필요).
    추측으로 재시도 반복하지 않는다.
 5. BSOD/행 걸림 의심 시: `Restore-PawVmSnapshot` 후 `-FromGuest` 로
-   `C:\Windows\Minidump\*.dmp` 회수 → HANDOFF §4 크래시 분석 절차.
+   `C:\Windows\Minidump\*.dmp` 회수 → 스냅샷으로 되돌린 뒤 WinDbg 로 분석.
 6. win10 타깃 첫 사용 시: VM 켜고 IP 실측(`Invoke-PawVmTools -Target win10 -Command 'ipconfig'`
    또는 vmrun getGuestIPAddress) → `vm-config.psd1` 의 Address 채움 →
    `Install-PawGuestWinRM -Target win10`. 자격증명이 없으면 사용자에게 `setup-vm.cmd win10` 안내.

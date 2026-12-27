@@ -1,10 +1,10 @@
-﻿# Go 서버를 Ubuntu VM 에 배포한다 (HANDOFF §3.2 재배포 패턴).
+﻿# Go 서버를 Ubuntu VM 에 배포한다.
 #
 #   .\.claude\vm\Deploy-Server.ps1          # 소스+rules scp → 서버에서 go build
 #   .\.claude\vm\Deploy-Server.ps1 -Check   # 배포 없이 상태만(journalctl·API)
 #
 # sudo 는 비대화형으로 불가 → 빌드까지 끝낸 뒤 사용자가 실제 터미널에서 실행할
-# 마지막 한 줄(redeploy.sh)을 출력한다. ssh 키 인증 전제(HANDOFF §3.2).
+# 마지막 한 줄(redeploy.sh)을 출력한다. ssh 키 인증 전제.
 
 [CmdletBinding()]
 param(

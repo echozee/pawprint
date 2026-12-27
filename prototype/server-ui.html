@@ -488,7 +488,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
       <button class="icon-btn live-only" id="refresh-btn" title="지금 새로고침" aria-label="지금 새로고침"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button>
       <select class="select" id="range" aria-label="시간 범위"><option>지난 24시간</option><option>지난 7일</option><option>지난 30일</option></select>
       <button class="icon-btn" id="theme-btn" title="테마 전환" aria-label="테마 전환"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.5 0-1-.1-1.4A6 6 0 0 1 13.4 3.1C13 3 12.5 3 12 3z"/></svg></button>
-      <div class="avatar" title="분석가 jeeyh">JY</div>
+      <div class="avatar" title="분석가 echozee">EZ</div>
     </header>
 
     <div class="content">
@@ -855,10 +855,10 @@ const PRESETS=[
 ];
 
 DEMO.responses=[
- {t:'00:03',cmd:'네트워크 차단',target:'185.220.101.45',host:'전 호스트',threat:'THR-1042',by:'분석가 jeeyh',state:'done',dur:'2.1s'},
- {t:'23:59',cmd:'호스트 격리',target:'ISOLATE',host:'FILESRV01',threat:'THR-1044',by:'분석가 jeeyh',state:'done',dur:'3.4s'},
+ {t:'00:03',cmd:'네트워크 차단',target:'185.220.101.45',host:'전 호스트',threat:'THR-1042',by:'분석가 echozee',state:'done',dur:'2.1s'},
+ {t:'23:59',cmd:'호스트 격리',target:'ISOLATE',host:'FILESRV01',threat:'THR-1044',by:'분석가 echozee',state:'done',dur:'3.4s'},
  {t:'00:21',cmd:'네트워크 차단',target:'FIN-PC-012 → FIN-PC-007',host:'FIN-PC-007',threat:'THR-1049',by:'자동 정책',state:'done',dur:'0.4s'},
- {t:'00:18',cmd:'파일 수집',target:'%TEMP%\\upd.dll',host:'FIN-PC-012',threat:'THR-1042',by:'분석가 jeeyh',state:'done',dur:'5.8s'},
+ {t:'00:18',cmd:'파일 수집',target:'%TEMP%\\upd.dll',host:'FIN-PC-012',threat:'THR-1042',by:'분석가 echozee',state:'done',dur:'5.8s'},
 ];
 
 /* 데모 대시보드 집계(샘플 서사: 48대 중 12대 표시) */
@@ -1524,7 +1524,7 @@ function runAction(actEl,a,t,silent){
    .catch(err=>{st.innerHTML=`<span class="state failed"><span class="dot"></span>실패</span>`;toast('명령 전송 실패: '+err.message,'crit');});
   return;
  }
- const rec={t:nowHM(),cmd:a.title,target:a.target,host:t?t.host:'-',threat:t?t.id:'-',by:'분석가 jeeyh',state:'sent',dur:''};
+ const rec={t:nowHM(),cmd:a.title,target:a.target,host:t?t.host:'-',threat:t?t.id:'-',by:'분석가 echozee',state:'sent',dur:''};
  DATA.responses.unshift(rec);
  setTimeout(()=>{st.innerHTML=`<span class="state acked"><span class="dot"></span>수신</span><span class="muted small">실행중</span>`;rec.state='acked';},700);
  setTimeout(()=>{

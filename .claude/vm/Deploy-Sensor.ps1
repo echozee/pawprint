@@ -2,7 +2,7 @@
 #
 #   .\.claude\vm\Deploy-Sensor.ps1                          # stella 에 installer\PawprintSensorSetup.exe
 #   .\.claude\vm\Deploy-Sensor.ps1 -Target win10 -Snapshot  # 설치 전 스냅샷
-#   .\.claude\vm\Deploy-Sensor.ps1 -DriverDemandStart       # 새 드라이버 검증 규칙(HANDOFF: demand 로 먼저)
+#   .\.claude\vm\Deploy-Sensor.ps1 -DriverDemandStart       # 새 드라이버는 demand 로 먼저 올려 검증
 #
 # 절차: (스냅샷) → VM 켜기·WinRM 대기 → 설치본 복사 → /S 설치(관리자 토큰, UAC 없음)
 #       → 서비스·드라이버 상태, 드라이버 LastInitStep, 센서 로그 꼬리 → 서버 enroll 확인

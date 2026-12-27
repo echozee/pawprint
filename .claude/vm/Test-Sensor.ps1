@@ -4,7 +4,7 @@
 #   .\.claude\vm\Test-Sensor.ps1                 # 기본: certutil -encode → PAW-R-0043
 #   .\.claude\vm\Test-Sensor.ps1 -Command '...'  # 임의 발화 명령(무해한 것만)
 #
-# 주의: vssadmin/net stop 류 파괴적 명령은 쓰지 않는다(HANDOFF §3.3). 서버 탐지는
+# 주의: vssadmin/net stop 류 파괴적 명령은 쓰지 않는다(게스트가 실제로 망가진다). 서버 탐지는
 # 수집 등급·배치 주기(1초) 때문에 몇 초 걸릴 수 있어 WaitSeconds 동안 폴링한다.
 
 [CmdletBinding()]

@@ -88,9 +88,9 @@ created_at        time
 ## 6. 변경 파일
 
 - `server/internal/contract/collection.go` (신규) — CollectionPolicy, 심각도 상수.
-- `server/internal/store/mem.go` — Activity 타입, AddActivity/Activities, Policy/SetPolicy, 인터페이스 확장.
-- `server/internal/detect/rules.go` — Rule.Kind/Category, 베이스라인 룰 6개, Evaluate 분기.
-- `server/internal/apisvc/api.go` — /api/activity, /api/policy 라우트·핸들러.
+- `server/internal/store/store.go` — Activity 타입, AddActivity/Activities, Policy/SetPolicy, 인터페이스 확장.
+- `server/internal/detect/detect.go` — Rule.Kind/Category, 베이스라인 룰 6개, Evaluate 분기.
+- `server/internal/apisvc/apisvc.go` — /api/activity, /api/policy 라우트·핸들러.
 - `agent/service/config.h` / `config.cpp` — CollectionPolicy 구조·로드.
 - `agent/service/main.cpp` — OnEvent 정책 필터.
 - `prototype/server-ui.html` — 활동 뷰.

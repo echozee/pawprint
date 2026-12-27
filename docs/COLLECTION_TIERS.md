@@ -1,6 +1,6 @@
 # 수집 등급제 + 로컬 SQLite 저장소 (COLLECTION_TIERS)
 
-작성 2026-11-04. HANDOFF §6 의 결정을 옮겨 상세화한 구현 명세.
+작성 2026-11-04. 수집 등급제 설계 결정을 옮겨 상세화한 구현 명세.
 결정 확정(11-04): 업로드 모드 기본값 **core**, SQLite amalgamation 정적 링크,
 파일 구조 `agent/service/collection/`(등급 판정) + `agent/service/store/`(저장·업로드) 승인.
 
@@ -145,7 +145,7 @@ T0 도 막는다(긴급 스위치). 통계에는 포함된다.
 - **완료(11-06, ⑥ 실측)**: STELLA 1.3.0-m4 설치, 서버 재배포(80e3593e…). certutil 발화 →
   서버 탐지 1~2초(T0 즉시 업로드), T2 승격 실측(thread_create → PAW-B-0005 활동). heartbeat
   통계(기동 ~30분): alert 13 / core 957 / context 3,148 / drop 31,794(suppress 효과 확인).
-  추가로 프로세스 계보 API(`/api/process-tree`) + 콘솔 다이어그램(HANDOFF §2.1-추가4).
+  추가로 프로세스 계보 API(`/api/process-tree`) + 콘솔 다이어그램.
 - **미구현**: 조사 명령(DB 범위 질의→업로드), 문맥(T2) 창 업로드의 실발화 샘플 관측.
 
 - **완료(11-09, 실측 튜닝)**: STELLA events.db 4일치(63,387행, 66MB) 분석으로 §3 억제 개정

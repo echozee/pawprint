@@ -6,7 +6,8 @@
 *.pdb
 
 # Go
-server/pkg/protogen/   # buf 생성물 (재생성 가능)
+# buf 생성물(재생성 가능)
+server/pkg/protogen/
 
 # C++ / WDK
 agent/**/x64/
