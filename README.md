@@ -54,4 +54,5 @@ powershell -ExecutionPolicy Bypass -File scripts\build-linux.ps1   # → dist\pa
 
 ## 개발 상태
 - 서버 MVP: 수집(HTTP+JSON), 내장 룰 탐지, 위협/호스트/명령 API, SSE 피드, 대응 승인→전송→결과 루프. ClickHouse/PostgreSQL/NATS/gRPC 는 설계만(교체 지점 표시).
-- 센서: `agent/` 커널 드라이버(`PawDrv.sys`, 테스트 서명) + 유저모드 서비스(`PawSensor.exe`) **빌드 성공**(VS 2026 + WDK 10.0.28000, 2026-10-24). 설치/런타임 검증은 미수행. 빌드 방법은 `agent/README.md` §4.
+- 센서: `agent/` 커널 드라이버(`PawDrv.sys`, 테스트 서명) + 유저모드 서비스(`PawSensor.exe`). VS 2026 + WDK 10.0.28000 로 빌드하고, **Windows 11 테스트 VM 에 설치본(NSIS)으로 배포해 런타임까지 검증**했다 — 드라이버 로드 → 이벤트 수집 → 로컬 룰 태깅 → 서버 탐지(발화~탐지 25ms) 경로가 실제로 동작한다. 로컬 룰 엔진 테스트 46/46 통과. 빌드 방법은 `agent/README.md` §4.
+- 수집 등급제: VM 4일치 실측(63,387행 / 66MB)으로 T1~T3 등급과 억제 규칙을 튜닝해, 업로드 대상 외 컨텍스트 적재를 수백 배 줄였다(32분 37,597행 → 21분 47행). 근거는 `docs/COLLECTION_TIERS.md`.
